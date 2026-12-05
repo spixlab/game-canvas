@@ -58,6 +58,11 @@ const SHAKE_POWER = 1.25;    // tốc độ đầy thanh tiến độ khi đang 
 const SWIPE_POWER = 0.12;   // tiến độ cộng thêm khi vuốt (theo quãng đường vuốt)
 const TAP_POWER = 0.02;     // tiến độ cộng thêm mỗi lần chạm
 
+const LOADING_MIN_TIME = 3;   // màn hình loading hiện ít nhất chừng này giây (tải chậm hơn thì chờ tới khi xong)
+const IDLE_HINT_DELAY = 10;   // giây không lắc thì hiện gợi ý bàn tay lắc điện thoại
+const CLAIM_BUTTON_DELAY = 1; // giây sau khi trứng vỡ thì hiện nút "Nhận" (tránh bấm nhầm khi đang lắc)
+const AUTO_CLAIM_DELAY = 2;   // giây sau khi nút hiện mà chưa bấm thì tự nhận quà
+
 const CRACK_POINTS = 10;    // số đoạn của đường nứt chính
 const CRACK_START = 0.1;    // tiến độ bắt đầu xuất hiện vết nứt
 const CRACK_FULL = 0.85;    // tiến độ vết nứt chạy hết ngang quả trứng
@@ -68,7 +73,9 @@ const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", s
 // ---------------------------------------------------------------------------
 // Trạng thái game
 // ---------------------------------------------------------------------------
-let state = "start";      // "start" | "shake" | "open"
+let state = "loading";    // "loading" | "shake" | "open"
+let loadShown = 0;        // thanh loading đang hiện tới đâu (0 → 1)
+let loadingAlpha = 1;     // độ hiện của màn hình loading, mờ dần sau khi tải xong
 let egg = newEgg();
 let progress = 0;         // 0 → 1, đầy thì trứng vỡ
 let crackStage = 0;
@@ -76,9 +83,10 @@ let wobble = 0;           // độ rung của trứng, giảm dần theo thời 
 let openT = 0;            // thời gian kể từ lúc trứng vỡ
 let gift = null;
 let particles = [];
-let button = null;        // vùng bấm của nút "Lắc quả mới"
+let button = null;        // vùng bấm của nút "Nhận"
 let time = 0;
-let motionActive = false; // đã nhận được dữ liệu cảm biến chuyển động chưa
+let lastShakeAt = 0;      // lần cuối người chơi lắc, để biết khi nào cần hiện gợi ý
+let hintAlpha = 0;        // độ hiện của gợi ý (0 → 1), tăng/giảm dần cho mượt
 
 // ---------------------------------------------------------------------------
 // Kích thước & bố cục
@@ -454,29 +462,28 @@ function drawPill(text, x, y, color) {
   ctx.fillText(text, x, y);
 }
 
-function drawProgressBar() {
-  const { cx, u } = layout;
-  const bw = Math.min(width * 0.7, 360);
-  const bh = Math.max(12, 2.6 * u);
-  const x = cx - bw / 2;
-  const y = layout.bottomY - bh / 2;
+// Thanh tiến trình nằm giữa màn hình theo chiều ngang, tâm ở độ cao y
+function drawProgressBar(value, y, bw, bh) {
+  const x = layout.cx - bw / 2;
+  const top = y - bh / 2;
 
-  roundRect(x, y, bw, bh, bh / 2);
+  roundRect(x, top, bw, bh, bh / 2);
   ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
   ctx.fill();
 
-  if (progress > 0) {
+  if (value > 0) {
     const g = ctx.createLinearGradient(x, 0, x + bw, 0);
     g.addColorStop(0, "#facc15");
     g.addColorStop(1, "#f97316");
-    roundRect(x, y, Math.max(bh, bw * progress), bh, bh / 2);
+    roundRect(x, top, Math.max(bh, bw * value), bh, bh / 2);
     ctx.fillStyle = g;
     ctx.fill();
   }
 }
 
-// Vẽ nút và trả về vùng bấm của nó
-function drawButton(label, x, y) {
+// Vẽ nút và trả về vùng bấm của nó.
+// timeLeft (1 → 0): thanh đếm ngược sát mép dưới của nút, ngắn dần khi hết giờ. null = không có thanh.
+function drawButton(label, x, y, timeLeft = null) {
   const bw = Math.min(width * 0.7, 300);
   const bh = clamp(12 * layout.u, 48, 64);
   const rect = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
@@ -488,6 +495,20 @@ function drawButton(label, x, y) {
   ctx.fillStyle = g;
   ctx.fill();
 
+  if (timeLeft !== null) {
+    // Cắt theo hình nút để thanh nằm sát mép dưới và uốn theo phần bo tròn
+    const barH = Math.max(4, bh * 0.08);
+    const barY = rect.y + bh - barH;
+    ctx.save();
+    roundRect(rect.x, rect.y, bw, bh, bh / 2);
+    ctx.clip();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.fillRect(rect.x, barY, bw, barH);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(rect.x, barY, bw * timeLeft, barH);
+    ctx.restore();
+  }
+
   ctx.font = `800 ${bh * 0.36}px ${TEXT_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -497,10 +518,92 @@ function drawButton(label, x, y) {
 }
 
 // ---------------------------------------------------------------------------
+// Gợi ý: bàn tay cầm điện thoại đang lắc
+// Hình lấy từ emoji "Selfie" của bộ Microsoft Fluent UI Emoji (giấy phép MIT),
+// đã cắt gọn còn bàn tay + điện thoại — xem assets/hand-phone.svg và assets/LICENSE-fluentui-emoji.txt
+// ---------------------------------------------------------------------------
+const handPhoneImg = new Image();
+handPhoneImg.src = "assets/hand-phone.svg";
+
+// Các ảnh màn hình loading phải chờ tải xong (ảnh lỗi cũng tính là xong để game không bị kẹt)
+const ASSETS = [handPhoneImg];
+const HAND_RATIO = 11.6 / 16.8; // tỉ lệ rộng / cao của hình (theo viewBox của SVG)
+
+// Vẽ sẵn SVG ra một canvas phụ đúng kích thước màn hình, để không phải vẽ lại SVG mỗi khung hình
+let handSprite = null;
+function getHandSprite(w, h) {
+  if (!handPhoneImg.complete || handPhoneImg.naturalWidth === 0) return null; // chưa tải xong
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(w * dpr);
+  const ph = Math.round(h * dpr);
+  if (!handSprite || handSprite.width !== pw || handSprite.height !== ph) {
+    handSprite = document.createElement("canvas");
+    handSprite.width = pw;
+    handSprite.height = ph;
+    handSprite.getContext("2d").drawImage(handPhoneImg, 0, 0, pw, ph);
+  }
+  return handSprite;
+}
+
+function drawShakeHint(alpha) {
+  const { cx, cy } = layout;
+  const H = Math.min(height * 0.36, (width * 0.6) / HAND_RATIO); // chiều cao hình (px)
+  const W = H * HAND_RATIO;
+  const left = cx - W / 2;
+  const top = cy - H * 0.55;
+  const phoneX = left + W * 0.51; // tâm điện thoại trong hình
+  const phoneY = top + H * 0.33;
+
+  // Lắc theo từng đợt: lắc 0.9 giây rồi nghỉ 0.5 giây
+  const phase = time % 1.4;
+  const burst = phase < 0.9 ? Math.sin((phase / 0.9) * Math.PI) : 0;
+  const angle = Math.sin(time * 22) * 0.22 * burst;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Làm tối nền và thêm quầng sáng sau bàn tay để gợi ý nổi bật
+  ctx.fillStyle = "rgba(15, 10, 40, 0.65)";
+  ctx.fillRect(0, 0, width, height);
+  const glow = ctx.createRadialGradient(phoneX, phoneY, 0, phoneX, phoneY, H * 0.75);
+  glow.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  glow.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Các vệt chuyển động hai bên điện thoại
+  ctx.globalAlpha = alpha * burst;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = Math.max(2, H * 0.018);
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const start = side > 0 ? -0.35 : Math.PI - 0.35;
+      ctx.beginPath();
+      ctx.arc(phoneX, phoneY, W * (0.56 + i * 0.14), start, start + 0.7);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = alpha;
+
+  // Bàn tay + điện thoại xoay qua lại quanh cổ tay
+  const sprite = getHandSprite(W, H);
+  if (sprite) {
+    const pivotX = left + W * 0.45;
+    const pivotY = top + H * 0.85;
+    ctx.translate(pivotX, pivotY);
+    ctx.rotate(angle);
+    ctx.drawImage(sprite, left - pivotX, top - pivotY, W, H);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
 // Logic game
 // ---------------------------------------------------------------------------
 function addShake(amount) {
   if (state !== "shake") return;
+  lastShakeAt = time;
   progress = Math.min(1, progress + amount);
   wobble = Math.min(1, wobble + amount * 12);
 
@@ -533,6 +636,7 @@ function startRound() {
   openT = 0;
   gift = null;
   button = null;
+  lastShakeAt = time;
   state = "shake";
 }
 
@@ -546,7 +650,6 @@ let lastMotionStamp = 0;
 function onMotion(e) {
   const g = e.accelerationIncludingGravity;
   if (!g || g.x == null) return;
-  motionActive = true;
 
   // Thời gian giữa hai lần đọc cảm biến, để tốc độ mở trứng như nhau trên mọi máy
   const dt = lastMotionStamp ? clamp((e.timeStamp - lastMotionStamp) / 1000, 0, 0.1) : 0;
@@ -586,7 +689,7 @@ function enableMotion() {
     motionListening = true;
   };
 
-  if (typeof DeviceMotionEvent.requestPermission === "function") {
+  if (needsMotionPermission) {
     // iOS 13+: phải xin quyền, và phải gọi ngay trong sự kiện chạm của người dùng
     DeviceMotionEvent.requestPermission()
       .then((res) => {
@@ -597,6 +700,13 @@ function enableMotion() {
     listen();
   }
 }
+
+// iPhone (iOS 13+) phải xin quyền cảm biến, và chỉ xin được khi người chơi chạm vào màn hình
+const needsMotionPermission =
+  typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function";
+
+// Android và đa số máy khác không cần xin quyền: bật cảm biến ngay, không cần chạm
+if (!needsMotionPermission) enableMotion();
 
 // ----- TẠM THỜI: vuốt/chạm để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá khối này. -----
 let pointer = null;
@@ -618,13 +728,13 @@ window.addEventListener("pointercancel", () => (pointer = null));
 // ----- HẾT KHỐI TẠM THỜI -----
 
 canvas.addEventListener("click", (e) => {
-  if (state === "start") {
-    enableMotion();
-    state = "shake";
-  } else if (state === "open" && button) {
+  // iPhone: xin quyền cảm biến ở lần chạm đầu tiên (đã bật rồi thì hàm này không làm gì)
+  enableMotion();
+
+  if (state === "open" && button) {
     const { x, y, w, h } = button;
     if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
-      startRound();
+      startRound(); // nhận quà → sang quả trứng mới
     }
   }
 });
@@ -634,19 +744,42 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 // ---------------------------------------------------------------------------
 // Vẽ từng màn hình
 // ---------------------------------------------------------------------------
-function renderStart() {
+// Màn hình loading: ba quả trứng nhỏ nhảy lần lượt + thanh tiến trình
+function renderLoading(alpha) {
   const { cx, cy, u } = layout;
-  drawShadow(cx);
-  drawEgg(cx, cy, Math.sin(time * 2.2) * 0.08);
+  const ew = Math.max(26, 10 * u);
+  const eh = ew / 0.76;
+  const gap = ew * 1.7;
+  const groundY = cy + eh * 0.5;
 
-  drawText("Lắc Trứng Nhận Quà", cx, layout.topY, 8 * u, "#ffffff", "800");
-  ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 4);
-  drawText("Chạm để bắt đầu", cx, layout.bottomY, 5 * u, "#fde68a", "600");
-  ctx.globalAlpha = 1;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 3; i++) {
+    const x = cx + (i - 1) * gap;
+    const jump = Math.max(0, Math.sin(time * 6 - i * 0.9)); // 0 = chạm đất, 1 = cao nhất
+
+    // Bóng nhỏ lại khi trứng nhảy lên
+    const shadow = 1 - jump * 0.4;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+    ctx.beginPath();
+    ctx.ellipse(x, groundY, ew * 0.45 * shadow, eh * 0.06 * shadow, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, groundY - eh / 2 - jump * eh * 0.6);
+    drawEggBody(ew, eh, EGG_PALETTES[i]);
+    ctx.restore();
+  }
+
+  drawProgressBar(loadShown, groundY + eh * 1.1, Math.min(width * 0.7, 340), Math.max(14, 3.4 * u));
+  ctx.restore();
 }
 
 function renderShake() {
-  const { cx, cy, u, eggW } = layout;
+  const { cx, cy, eggW } = layout;
   const angle =
     Math.sin(time * 32) * wobble * 0.22 +   // rung mạnh khi đang lắc
     Math.sin(time * 55) * progress * 0.025 + // càng gần vỡ càng run
@@ -655,11 +788,7 @@ function renderShake() {
 
   drawShadow(cx + dx);
   drawEgg(cx + dx, cy, angle);
-
-  // TODO: bản hoàn chỉnh chỉ dùng lắc → luôn hiện "Lắc điện thoại để mở trứng!"
-  const hint = motionActive ? "Lắc điện thoại để mở trứng!" : "Lắc điện thoại hoặc vuốt qua lại!";
-  drawText(hint, cx, layout.topY, 5 * u, "#ffffff", "700");
-  drawProgressBar();
+  drawProgressBar(progress, layout.bottomY, Math.min(width * 0.7, 360), Math.max(12, 2.6 * layout.u));
 }
 
 function renderOpen() {
@@ -723,12 +852,13 @@ function renderOpen() {
     ctx.globalAlpha = 1;
   }
 
-  // Nút chơi lại (hiện sau 1 giây để tránh bấm nhầm khi đang lắc)
-  const btnAlpha = clamp((t - 1) / 0.3, 0, 1);
+  // Nút "Nhận": thanh đếm ngược ngắn dần, hết thanh thì tự nhận (xem update())
+  const btnAlpha = clamp((t - CLAIM_BUTTON_DELAY) / 0.3, 0, 1);
   button = null;
   if (btnAlpha > 0) {
+    const timeLeft = 1 - clamp((t - CLAIM_BUTTON_DELAY) / AUTO_CLAIM_DELAY, 0, 1);
     ctx.globalAlpha = btnAlpha;
-    button = drawButton("Lắc quả mới", cx, layout.bottomY);
+    button = drawButton("Nhận", cx, layout.bottomY, timeLeft);
     ctx.globalAlpha = 1;
   }
 
@@ -746,7 +876,29 @@ function renderOpen() {
 function update(dt) {
   time += dt;
   wobble *= Math.exp(-5 * dt);
-  if (state === "open") openT += dt;
+
+  if (state === "loading") {
+    // Thanh loading chạy đều, nhưng không vượt quá phần ảnh đã tải xong
+    const loaded = ASSETS.filter((img) => img.complete).length / ASSETS.length;
+    loadShown = Math.min(loaded, loadShown + dt / LOADING_MIN_TIME);
+    if (loadShown >= 1) {
+      state = "shake";
+      lastShakeAt = time;
+    }
+  } else if (loadingAlpha > 0) {
+    loadingAlpha = Math.max(0, loadingAlpha - dt / 0.4); // màn hình loading mờ dần trong 0.4 giây
+  }
+
+  if (state === "open") {
+    openT += dt;
+    // Không bấm "Nhận" thì tự nhận quà và sang quả trứng mới
+    if (openT >= CLAIM_BUTTON_DELAY + AUTO_CLAIM_DELAY) startRound();
+  }
+
+  // Không lắc quá IDLE_HINT_DELAY giây thì hiện dần gợi ý; lắc lại thì gợi ý mờ dần
+  const wantHint = state === "shake" && time - lastShakeAt > IDLE_HINT_DELAY;
+  hintAlpha += ((wantHint ? 1 : 0) - hintAlpha) * Math.min(1, dt * 6);
+
   updateParticles(dt);
 }
 
@@ -754,14 +906,21 @@ function render() {
   ctx.fillStyle = bgGradient;
   ctx.fillRect(0, 0, width, height);
 
-  if (state === "start") {
-    renderStart();
-  } else if (state === "shake") {
+  if (state === "loading") {
+    renderLoading(1);
+    return;
+  }
+
+  if (state === "shake") {
     renderShake();
     drawParticles();
+    if (hintAlpha > 0.01) drawShakeHint(hintAlpha);
   } else {
     renderOpen(); // tự vẽ pháo giấy bên dưới lớp chữ
   }
+
+  // Tải xong: màn hình loading mờ dần, lộ ra quả trứng bên dưới
+  if (loadingAlpha > 0) renderLoading(loadingAlpha);
 }
 
 let lastTime = performance.now();
