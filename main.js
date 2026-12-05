@@ -48,12 +48,14 @@ const CONFETTI_COLORS = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#a855f7", 
 
 // Độ khó: chỉnh các số này để trứng mở nhanh/chậm hơn
 // Lực lắc = gia tốc do tay lắc gây ra (đã bỏ trọng lực), đơn vị m/s².
-// Cứ phát hiện đang lắc là thanh tiến độ đầy với tốc độ gần như cố định, nên lắc nhẹ hay mạnh đều mở nhanh:
-// lắc nhẹ ~1.1–1.3 giây, lắc vừa/mạnh ~0.8 giây (nhanh nhất = 1 / ((SHAKE_MAX - SHAKE_THRESHOLD) * SHAKE_POWER)).
-// Cầm yên hoặc đi bộ bình thường không làm trứng nứt.
-const SHAKE_THRESHOLD = 2;   // lực lắc phải vượt mức này mới tính (thấp hơn = nhạy hơn, nhưng dễ nhận nhầm khi đi bộ)
-const SHAKE_MAX = 3;         // lắc mạnh hơn mức này cũng chỉ tính bằng mức này → lắc nhẹ cũng nhanh gần bằng lắc mạnh
-const SHAKE_POWER = 1.25;    // tốc độ đầy thanh tiến độ khi đang lắc (cao hơn = mở nhanh hơn)
+// Mức lắc = lực lắc trung bình trong khoảng SHAKE_SMOOTH giây gần nhất: lắc thật thì lực cao liên tục,
+// còn bước chân, nhấc/đặt máy, gõ màn hình chỉ là những cú giật ngắn nên bị san phẳng, không làm trứng nứt.
+// Theo mô phỏng: cầm yên, tay run, đi bộ (kể cả đi nhanh), nhấc/đặt máy, gõ màn hình, xoay máy → không nứt;
+// lắc nhẹ có chủ ý ~1.3–4 giây, lắc vừa ~1 giây, lắc mạnh ~0.95 giây.
+const SHAKE_SMOOTH = 0.2;    // giây: dài hơn = càng bỏ qua cú giật ngắn, nhưng trứng phản ứng chậm hơn khi bắt đầu lắc
+const SHAKE_THRESHOLD = 4;   // mức lắc phải vượt mức này mới tính (thấp hơn = nhạy hơn; đi bộ nhanh lên tới ~2.7)
+const SHAKE_FULL = 6;        // mức lắc từ đây trở lên thì thanh tiến độ chạy nhanh nhất → lắc vừa hay mạnh đều nhanh như nhau
+const SHAKE_SPEED = 1.1;     // tốc độ nhanh nhất của thanh tiến độ (lần/giây): 1.1 → đầy trong ~0.9 giây
 // TODO: vuốt/chạm chỉ để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá 2 hằng số này và khối "TẠM THỜI" bên dưới.
 const SWIPE_POWER = 0.12;   // tiến độ cộng thêm khi vuốt (theo quãng đường vuốt)
 const TAP_POWER = 0.02;     // tiến độ cộng thêm mỗi lần chạm
@@ -676,6 +678,7 @@ let motionReceived = false; // đã nhận được dữ liệu cảm biến (t�
 let askingMotion = false;   // đang chờ người chơi trả lời hộp xin quyền trên iPhone
 let gravity = null;      // ước lượng trọng lực, chỉ dùng khi máy không tự tách trọng lực
 let lastMotionStamp = 0;
+let shakeLevel = 0;       // mức lắc đã làm mượt (m/s²), xem SHAKE_SMOOTH
 
 function onMotion(e) {
   const g = e.accelerationIncludingGravity;
@@ -707,8 +710,10 @@ function onMotion(e) {
   }
 
   const force = Math.hypot(ax, ay, az);
-  if (force > SHAKE_THRESHOLD) {
-    addShake((Math.min(force, SHAKE_MAX) - SHAKE_THRESHOLD) * SHAKE_POWER * dt);
+  shakeLevel += (force - shakeLevel) * (1 - Math.exp(-dt / SHAKE_SMOOTH));
+  if (shakeLevel > SHAKE_THRESHOLD) {
+    const strength = Math.min((shakeLevel - SHAKE_THRESHOLD) / (SHAKE_FULL - SHAKE_THRESHOLD), 1);
+    addShake(strength * SHAKE_SPEED * dt);
   }
 }
 
