@@ -15,15 +15,15 @@ const RARITY = {
   legendary: { label: "Huyền thoại", color: "#fbbf24" },
 };
 
-// weight càng lớn thì quà càng dễ ra
+// weight càng lớn thì quà càng dễ ra; id dùng để lưu quà đã nhận (đừng đổi id của quà đã phát)
 const GIFTS = [
-  { icon: "🍬", name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
-  { icon: "🎈", name: "Bóng bay",         rarity: "common",    weight: 25 },
-  { icon: "🧸", name: "Gấu bông",         rarity: "common",    weight: 20 },
-  { icon: "🎁", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
-  { icon: "⭐", name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
-  { icon: "💎", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
-  { icon: "👑", name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
+  { id: "candy",   icon: "🍬", name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
+  { id: "balloon", icon: "🎈", name: "Bóng bay",         rarity: "common",    weight: 25 },
+  { id: "teddy",   icon: "🧸", name: "Gấu bông",         rarity: "common",    weight: 20 },
+  { id: "mystery", icon: "🎁", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
+  { id: "star",    icon: "⭐", name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
+  { id: "diamond", icon: "💎", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
+  { id: "crown",   icon: "👑", name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
 ];
 
 // Mỗi quả trứng mới chọn ngẫu nhiên một bộ màu
@@ -60,6 +60,15 @@ const TAP_POWER = 0.02;     // tiến độ cộng thêm mỗi lần chạm
 
 const LOADING_MIN_TIME = 3;   // màn hình loading hiện ít nhất chừng này giây (tải chậm hơn thì chờ tới khi xong)
 const IDLE_HINT_DELAY = 10;   // giây không lắc thì hiện gợi ý bàn tay lắc điện thoại
+// Chuyển màn bằng vuốt dọc: màn home ở trên, màn lắc trứng ở dưới, màn hình trượt theo ngón tay
+// (vuốt lên ở home → sang màn lắc trứng, vuốt xuống ở màn lắc trứng → về home)
+const PAGE_SWIPE_DISTANCE = 0.25; // thả tay khi đã kéo quá 1/4 chiều cao màn hình thì chuyển màn
+const PAGE_FLICK_SPEED = 0.5;     // hoặc hất nhanh (px/ms) dù kéo chưa tới, chỉ cần quá PAGE_FLICK_MIN px
+const PAGE_FLICK_MIN = 30;
+const PAGE_DRAG_START = 10;       // màn lắc trứng: kéo xuống quá chừng này px mới tính là vuốt về home
+const PAGE_SPRING = 14;           // độ "cứng" của chuyển động sau khi thả tay (cao hơn = vào chỗ nhanh hơn)
+const PAGE_PARALLAX = 0.3;        // màn home phía dưới chỉ trượt bằng chừng này so với màn lắc trứng (tạo chiều sâu)
+const PAGE_DIM = 0.45;            // màn home tối dần tới mức này khi bị màn lắc trứng che hết
 const CLAIM_BUTTON_DELAY = 1; // giây sau khi trứng vỡ thì hiện nút "Nhận" (tránh bấm nhầm khi đang lắc)
 const AUTO_CLAIM_DELAY = 2;   // giây sau khi nút hiện mà chưa bấm thì tự nhận quà
 
@@ -73,7 +82,7 @@ const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", s
 // ---------------------------------------------------------------------------
 // Trạng thái game
 // ---------------------------------------------------------------------------
-let state = "loading";    // "loading" | "shake" | "open"
+let state = "loading";    // "loading" | "home" (ở màn home hoặc đang chuyển màn) | "shake" | "open"
 let loadShown = 0;        // thanh loading đang hiện tới đâu (0 → 1)
 let loadingAlpha = 1;     // độ hiện của màn hình loading, mờ dần sau khi tải xong
 let egg = newEgg();
@@ -87,6 +96,10 @@ let button = null;        // vùng bấm của nút "Nhận"
 let time = 0;
 let lastShakeAt = 0;      // lần cuối người chơi lắc, để biết khi nào cần hiện gợi ý
 let hintAlpha = 0;        // độ hiện của gợi ý (0 → 1), tăng/giảm dần cho mượt
+let pageSlide = 0;        // 0 = màn home, 1 = màn lắc trứng, ở giữa = đang chuyển màn
+let pageTarget = 0;       // trang đang hiện / pageSlide đang chạy dần về đâu sau khi thả tay (0 hoặc 1)
+let pageVel = 0;          // tốc độ trượt (trang/giây) sau khi thả tay, nối tiếp đà của ngón tay
+let pageDrag = null;      // ngón tay đang kéo để chuyển màn
 
 // ---------------------------------------------------------------------------
 // Kích thước & bố cục
@@ -141,7 +154,7 @@ function easeOutBack(x) {
 }
 
 function vibrate(pattern) {
-  if (navigator.vibrate) navigator.vibrate(pattern);
+  if (settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
 }
 
 function pickGift() {
@@ -602,7 +615,7 @@ function drawShakeHint(alpha) {
 // Logic game
 // ---------------------------------------------------------------------------
 function addShake(amount) {
-  if (state !== "shake") return;
+  if (state !== "shake" || menuOpen) return;
   lastShakeAt = time;
   progress = Math.min(1, progress + amount);
   wobble = Math.min(1, wobble + amount * 12);
@@ -628,6 +641,14 @@ function openEgg() {
   vibrate([60, 40, 120]);
 }
 
+// Trứng lành lại như lúc đầu (giữ màu trứng): dùng khi bỏ về home lúc trứng đang nứt dở
+function resetEgg() {
+  progress = 0;
+  crackStage = 0;
+  wobble = 0;
+  particles = [];
+}
+
 function startRound() {
   egg = newEgg();
   progress = 0;
@@ -638,6 +659,14 @@ function startRound() {
   button = null;
   lastShakeAt = time;
   state = "shake";
+}
+
+// Nhận quà (bấm "Nhận" hoặc tự nhận): lưu vào "Quà của tôi" rồi sang quả trứng mới
+function claimGift() {
+  giftCounts[gift.id] = (giftCounts[gift.id] || 0) + 1;
+  saveJSON(STORAGE_GIFTS, giftCounts);
+  updateGiftTotal();
+  startRound();
 }
 
 // ---------------------------------------------------------------------------
@@ -702,6 +731,90 @@ function requestMotionPermission() {
     .finally(() => (askingMotion = false));
 }
 
+// Chuyển màn: vuốt lên ở home → màn lắc trứng, vuốt xuống ở màn lắc trứng → về home.
+// Đây là thao tác chuyển màn, giữ lại cả ở bản hoàn chỉnh chỉ dùng lắc.
+// Trong lúc kéo và trượt, state = "home" nên trứng không nhận lắc.
+canvas.addEventListener("pointerdown", (e) => {
+  if (pageDrag || (state !== "home" && state !== "shake")) return;
+  pageDrag = {
+    id: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    samples: [{ y: e.clientY, t: e.timeStamp }], // vị trí ngón tay gần đây, để tính tốc độ vuốt
+    startSlide: pageSlide, // chạm vào lúc đang trượt dở thì giữ lại được, kéo tiếp từ đó
+    from: pageTarget,
+    // Màn lắc trứng: chờ xem có phải vuốt xuống không đã (khi thử trên PC, vuốt kiểu khác vẫn là lắc)
+    pending: state === "shake",
+  };
+  pageVel = 0;
+});
+
+window.addEventListener("pointermove", (e) => {
+  const d = pageDrag;
+  if (!d || e.pointerId !== d.id) return;
+  if (d.pending) {
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (Math.hypot(dx, dy) < PAGE_DRAG_START) return;
+    if (dy <= Math.abs(dx) || state !== "shake") {
+      pageDrag = null; // không phải vuốt xuống → không chuyển màn
+      return;
+    }
+    d.pending = false;
+    state = "home"; // bắt đầu kéo màn lắc trứng xuống
+  }
+  d.samples.push({ y: e.clientY, t: e.timeStamp });
+  while (d.samples.length > 2 && e.timeStamp - d.samples[0].t > 100) d.samples.shift(); // giữ ~0.1 giây gần nhất
+  pageSlide = clamp(d.startSlide + (d.startY - e.clientY) / height, 0, 1); // bám theo ngón tay
+});
+
+// Tốc độ ngón tay lúc thả (px/ms, dương = đi xuống). Dừng tay một lúc rồi mới thả thì coi như không có đà.
+function dragVelocity(d, now) {
+  const a = d.samples[0];
+  const b = d.samples[d.samples.length - 1];
+  if (now - b.t > 80 || b.t <= a.t) return 0;
+  return (b.y - a.y) / (b.t - a.t);
+}
+
+// Thả tay ở đây thì về trang nào: hất nhanh theo hướng nào thì sang hướng đó,
+// không thì phải kéo về phía trang kia quá PAGE_SWIPE_DISTANCE mới sang, chưa đủ thì trượt lại
+function pageReleaseTarget(d, vy) {
+  const movedUp = d.startY - d.samples[d.samples.length - 1].y;
+  if (vy < -PAGE_FLICK_SPEED && movedUp > PAGE_FLICK_MIN) return 1;
+  if (vy > PAGE_FLICK_SPEED && -movedUp > PAGE_FLICK_MIN) return 0;
+  const toward = d.from === 0 ? pageSlide - d.startSlide : d.startSlide - pageSlide;
+  return toward > PAGE_SWIPE_DISTANCE ? 1 - d.from : d.from;
+}
+
+function endPageDrag(e) {
+  const d = pageDrag;
+  if (!d || e.pointerId !== d.id) return;
+  pageDrag = null;
+  if (d.pending) return;
+  if (e.type === "pointercancel") {
+    pageTarget = d.from;
+    return;
+  }
+  const vy = dragVelocity(d, e.timeStamp);
+  pageTarget = pageReleaseTarget(d, vy);
+  // Trượt tiếp theo đà ngón tay (đổi px/ms → trang/giây), nhưng không nhanh tới mức vượt quá trang đích
+  const maxVel = PAGE_SPRING * Math.abs(pageTarget - pageSlide);
+  pageVel = clamp((-vy * 1000) / height, -maxVel, maxVel);
+}
+window.addEventListener("pointerup", endPageDrag);
+window.addEventListener("pointercancel", endPageDrag);
+
+// iPhone: vuốt sang màn lắc trứng xong thì xin luôn quyền cảm biến, để vào là lắc được ngay.
+// Nếu máy không coi cú vuốt là thao tác hợp lệ để hỏi quyền thì không sao: lần chạm sau sẽ hỏi.
+// (touchend có thể tới trước hoặc sau pointerup nên tự tính trang đích nếu pointerup chưa tới)
+canvas.addEventListener("touchend", (e) => {
+  const d = pageDrag;
+  const toEgg = d && !d.pending
+    ? pageReleaseTarget(d, dragVelocity(d, e.timeStamp)) === 1
+    : state === "home" && pageTarget === 1;
+  if (toEgg) requestMotionPermission();
+});
+
 // ----- TẠM THỜI: vuốt/chạm để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá khối này. -----
 let pointer = null;
 
@@ -714,6 +827,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (!pointer) return;
   const dist = Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y);
   pointer = { x: e.clientX, y: e.clientY };
+  if (pageDrag) return; // có thể là vuốt xuống để về home → chưa tính là lắc
   addShake(Math.min((dist / Math.min(width, height)) * SWIPE_POWER, 0.03));
 });
 
@@ -721,14 +835,14 @@ window.addEventListener("pointerup", () => (pointer = null));
 window.addEventListener("pointercancel", () => (pointer = null));
 // ----- HẾT KHỐI TẠM THỜI -----
 
-canvas.addEventListener("click", (e) => {
-  // iPhone: nếu chưa có quyền cảm biến thì xin ở lần chạm này
-  requestMotionPermission();
+// iPhone: nếu chưa có quyền cảm biến thì xin ở lần chạm này (chạm vào đâu cũng được, kể cả menu)
+document.addEventListener("click", requestMotionPermission);
 
+canvas.addEventListener("click", (e) => {
   if (state === "open" && button) {
     const { x, y, w, h } = button;
     if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
-      startRound(); // nhận quà → sang quả trứng mới
+      claimGift();
     }
   }
 });
@@ -771,6 +885,9 @@ function renderLoading(alpha) {
   drawProgressBar(loadShown, groundY + eh * 1.1, Math.min(width * 0.7, 340), Math.max(14, 3.4 * u));
   ctx.restore();
 }
+
+// Màn home: tạm thời để trống (chỉ có nền)
+function renderHome() {}
 
 function renderShake() {
   const { cx, cy, eggW } = layout;
@@ -865,6 +982,84 @@ function renderOpen() {
 }
 
 // ---------------------------------------------------------------------------
+// Lưu trên máy: quà đã nhận & cài đặt (localStorage có thể bị tắt trong vài WebView → bỏ qua lỗi)
+// ---------------------------------------------------------------------------
+const STORAGE_GIFTS = "lac-trung:gifts";
+const STORAGE_SETTINGS = "lac-trung:settings";
+
+function loadJSON(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+const giftCounts = loadJSON(STORAGE_GIFTS, {});                    // { id quà: số lần nhận }
+const settings = { vibrate: true, ...loadJSON(STORAGE_SETTINGS, {}) };
+
+// ---------------------------------------------------------------------------
+// Menu trượt bên trái, 1 cấp (giao diện nằm trong index.html + style.css)
+// ---------------------------------------------------------------------------
+const menuButton = document.getElementById("menu-button");
+const sideMenu = document.getElementById("side-menu");
+const giftTotalEl = document.getElementById("gift-total");
+const vibrateToggle = document.getElementById("vibrate-toggle");
+let menuOpen = false;
+
+function setMenuOpen(open) {
+  menuOpen = open;
+  document.body.classList.toggle("menu-open", open);
+  menuButton.setAttribute("aria-expanded", String(open));
+  sideMenu.inert = !open; // menu đóng thì không bấm/tab vào được
+}
+
+menuButton.addEventListener("click", () => setMenuOpen(true));
+document.getElementById("menu-close").addEventListener("click", () => setMenuOpen(false));
+document.getElementById("menu-backdrop").addEventListener("click", () => setMenuOpen(false));
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menuOpen) setMenuOpen(false);
+});
+
+// Bấm một mục trong menu: hiện chỉ đóng menu (chưa gắn chức năng cho từng mục, xem data-action trong index.html)
+for (const item of sideMenu.querySelectorAll("[data-action]")) {
+  item.addEventListener("click", () => setMenuOpen(false));
+}
+
+// Vuốt sang trái trên menu để đóng
+let menuSwipe = null;
+sideMenu.addEventListener("pointerdown", (e) => (menuSwipe = { x: e.clientX, y: e.clientY }));
+sideMenu.addEventListener("pointercancel", () => (menuSwipe = null));
+sideMenu.addEventListener("pointerup", (e) => {
+  if (!menuSwipe) return;
+  const dx = e.clientX - menuSwipe.x;
+  const dy = e.clientY - menuSwipe.y;
+  menuSwipe = null;
+  if (dx < -60 && Math.abs(dx) > Math.abs(dy)) setMenuOpen(false);
+});
+
+// Số quà đã nhận, hiện trên mục "Quà của tôi"
+function updateGiftTotal() {
+  giftTotalEl.textContent = Object.values(giftCounts).reduce((sum, n) => sum + n, 0);
+}
+
+// "Rung khi trứng nứt": iPhone không hỗ trợ rung từ trang web nên ẩn mục này
+if (!("vibrate" in navigator)) document.getElementById("vibrate-row").hidden = true;
+vibrateToggle.checked = settings.vibrate;
+vibrateToggle.addEventListener("change", () => {
+  settings.vibrate = vibrateToggle.checked;
+  saveJSON(STORAGE_SETTINGS, settings);
+});
+
+updateGiftTotal();
+
+// ---------------------------------------------------------------------------
 // Game loop
 // ---------------------------------------------------------------------------
 function update(dt) {
@@ -876,17 +1071,38 @@ function update(dt) {
     const loaded = ASSETS.filter((img) => img.complete).length / ASSETS.length;
     loadShown = Math.min(loaded, loadShown + dt / LOADING_MIN_TIME);
     if (loadShown >= 1) {
-      state = "shake";
-      lastShakeAt = time;
+      state = "home";
+      document.body.classList.add("ready"); // hiện nút menu
     }
   } else if (loadingAlpha > 0) {
     loadingAlpha = Math.max(0, loadingAlpha - dt / 0.4); // màn hình loading mờ dần trong 0.4 giây
   }
 
+  if (state === "home" && !pageDrag) {
+    // Đã thả tay: trượt nốt tới trang đích như một lò xo giảm chấn tới hạn — nối tiếp đà của ngón tay
+    // rồi chậm dần, êm vào chỗ, không nảy quá (công thức chính xác nên mượt với mọi tốc độ khung hình)
+    const x = pageSlide - pageTarget;
+    const k = pageVel + PAGE_SPRING * x;
+    const decay = Math.exp(-PAGE_SPRING * dt);
+    pageSlide = clamp(pageTarget + (x + k * dt) * decay, 0, 1);
+    pageVel = (pageVel - PAGE_SPRING * k * dt) * decay;
+    if (Math.abs(pageSlide - pageTarget) < 0.002 && Math.abs(pageVel) < 0.05) {
+      pageSlide = pageTarget;
+      pageVel = 0;
+    }
+    if (pageSlide === 1) {
+      state = "shake";
+      lastShakeAt = time; // tính giờ hiện gợi ý từ lúc vào màn lắc trứng
+    }
+  }
+
+  // Đã về tới home lúc trứng đang nứt dở → lần sau vào lại là trứng mới nguyên
+  if (state === "home" && pageSlide === 0 && (progress > 0 || crackStage > 0)) resetEgg();
+
   if (state === "open") {
     openT += dt;
     // Không bấm "Nhận" thì tự nhận quà và sang quả trứng mới
-    if (openT >= CLAIM_BUTTON_DELAY + AUTO_CLAIM_DELAY) startRound();
+    if (openT >= CLAIM_BUTTON_DELAY + AUTO_CLAIM_DELAY) claimGift();
   }
 
   // Không lắc quá IDLE_HINT_DELAY giây thì hiện dần gợi ý; lắc lại thì gợi ý mờ dần
@@ -905,7 +1121,9 @@ function render() {
     return;
   }
 
-  if (state === "shake") {
+  if (state === "home") {
+    renderPages();
+  } else if (state === "shake") {
     renderShake();
     drawParticles();
     if (hintAlpha > 0.01) drawShakeHint(hintAlpha);
@@ -913,8 +1131,40 @@ function render() {
     renderOpen(); // tự vẽ pháo giấy bên dưới lớp chữ
   }
 
-  // Tải xong: màn hình loading mờ dần, lộ ra quả trứng bên dưới
+  // Tải xong: màn hình loading mờ dần, lộ ra màn home bên dưới
   if (loadingAlpha > 0) renderLoading(loadingAlpha);
+}
+
+// Màn lắc trứng như một tấm phủ trượt lên trên màn home:
+// màn home phía dưới trượt chậm hơn và tối dần, tấm phía trên có bóng đổ ở mép
+function renderPages() {
+  const t = pageSlide;
+
+  ctx.save();
+  ctx.translate(0, -t * height * PAGE_PARALLAX);
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
+  renderHome();
+  ctx.restore();
+  if (t <= 0) return;
+
+  ctx.fillStyle = `rgba(10, 6, 30, ${PAGE_DIM * t})`;
+  ctx.fillRect(0, 0, width, height);
+
+  const top = (1 - t) * height;
+  ctx.save();
+  ctx.translate(0, top);
+  const shadow = ctx.createLinearGradient(0, -40, 0, 0);
+  shadow.addColorStop(0, "rgba(0, 0, 0, 0)");
+  shadow.addColorStop(1, "rgba(0, 0, 0, 0.3)");
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, -40, width, 40);
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
+  renderShake();
+  drawParticles();
+  if (hintAlpha > 0.01) drawShakeHint(hintAlpha); // gợi ý đang hiện thì mờ dần theo
+  ctx.restore();
 }
 
 let lastTime = performance.now();
@@ -924,7 +1174,7 @@ function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
 
-  update(dt);
+  if (!menuOpen) update(dt); // menu mở thì tạm dừng game
   render();
   requestAnimationFrame(loop);
 }

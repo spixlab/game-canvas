@@ -9,6 +9,44 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+
+  <!-- Nút mở menu (hiện sau khi loading xong) -->
+  <button id="menu-button" class="menu-button" type="button"
+          aria-label="Mở menu" aria-controls="side-menu" aria-expanded="false">
+    <span></span><span></span><span></span>
+  </button>
+
+  <!-- Menu trượt bên trái -->
+  <div id="menu-backdrop" class="menu-backdrop"></div>
+  <nav id="side-menu" class="side-menu" aria-label="Menu" inert>
+    <header class="side-menu__header">
+      <span class="side-menu__logo" aria-hidden="true">🥚</span>
+      <h2 class="side-menu__title">Lắc Trứng Nhận Quà</h2>
+      <button id="menu-close" class="side-menu__close" type="button" aria-label="Đóng menu">✕</button>
+    </header>
+
+    <!-- Menu 1 cấp: mỗi dòng là một mục (data-action) hoặc một công tắc, không có cấp con -->
+    <div class="side-menu__body">
+      <button class="menu-item" type="button" data-action="gifts">
+        <span class="menu-item__icon" aria-hidden="true">🎁</span>
+        <span class="menu-item__label">Quà của tôi</span>
+        <span id="gift-total" class="menu-item__badge">0</span>
+      </button>
+
+      <button class="menu-item" type="button" data-action="rules">
+        <span class="menu-item__icon" aria-hidden="true">📜</span>
+        <span class="menu-item__label">Thể lệ</span>
+      </button>
+
+      <label id="vibrate-row" class="menu-item menu-item--toggle">
+        <span class="menu-item__icon" aria-hidden="true">📳</span>
+        <span class="menu-item__label">Rung khi trứng nứt</span>
+        <input id="vibrate-toggle" type="checkbox" checked />
+        <span class="switch" aria-hidden="true"></span>
+      </label>
+    </div>
+  </nav>
+
   <script src="main.js"></script>
 </body>
 </html>
