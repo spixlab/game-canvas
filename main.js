@@ -643,13 +643,15 @@ function startRound() {
 // ---------------------------------------------------------------------------
 // Điều khiển: lắc điện thoại (cảm biến) — kèm vuốt/chạm tạm thời để thử trên PC
 // ---------------------------------------------------------------------------
-let motionListening = false;
+let motionReceived = false; // đã nhận được dữ liệu cảm biến (tức là máy đã cho phép)
+let askingMotion = false;   // đang chờ người chơi trả lời hộp xin quyền trên iPhone
 let gravity = null;      // ước lượng trọng lực, chỉ dùng khi máy không tự tách trọng lực
 let lastMotionStamp = 0;
 
 function onMotion(e) {
   const g = e.accelerationIncludingGravity;
   if (!g || g.x == null) return;
+  motionReceived = true;
 
   // Thời gian giữa hai lần đọc cảm biến, để tốc độ mở trứng như nhau trên mọi máy
   const dt = lastMotionStamp ? clamp((e.timeStamp - lastMotionStamp) / 1000, 0, 0.1) : 0;
@@ -681,32 +683,24 @@ function onMotion(e) {
   }
 }
 
-function enableMotion() {
-  if (motionListening || typeof DeviceMotionEvent === "undefined") return;
-
-  const listen = () => {
-    window.addEventListener("devicemotion", onMotion);
-    motionListening = true;
-  };
-
-  if (needsMotionPermission) {
-    // iOS 13+: phải xin quyền, và phải gọi ngay trong sự kiện chạm của người dùng
-    DeviceMotionEvent.requestPermission()
-      .then((res) => {
-        if (res === "granted") listen();
-      })
-      .catch(() => {});
-  } else {
-    listen();
-  }
-}
+// Lắng nghe cảm biến ngay khi mở trang:
+// - Android và đa số máy: có dữ liệu luôn, không cần xin quyền.
+// - iPhone: Safari nhớ quyền theo từng trang web trong suốt phiên Safari. Nếu trước đó đã cho phép
+//   thì dữ liệu cũng tới luôn, không phải hỏi lại. Chưa cho phép thì chưa có dữ liệu cho tới khi xin quyền.
+if (typeof DeviceMotionEvent !== "undefined") window.addEventListener("devicemotion", onMotion);
 
 // iPhone (iOS 13+) phải xin quyền cảm biến, và chỉ xin được khi người chơi chạm vào màn hình
 const needsMotionPermission =
   typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function";
 
-// Android và đa số máy khác không cần xin quyền: bật cảm biến ngay, không cần chạm
-if (!needsMotionPermission) enableMotion();
+// Chỉ xin quyền khi thật sự cần: đã có dữ liệu cảm biến (đã được phép) thì không hỏi nữa
+function requestMotionPermission() {
+  if (!needsMotionPermission || motionReceived || askingMotion) return;
+  askingMotion = true;
+  DeviceMotionEvent.requestPermission()
+    .catch(() => {})
+    .finally(() => (askingMotion = false));
+}
 
 // ----- TẠM THỜI: vuốt/chạm để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá khối này. -----
 let pointer = null;
@@ -728,8 +722,8 @@ window.addEventListener("pointercancel", () => (pointer = null));
 // ----- HẾT KHỐI TẠM THỜI -----
 
 canvas.addEventListener("click", (e) => {
-  // iPhone: xin quyền cảm biến ở lần chạm đầu tiên (đã bật rồi thì hàm này không làm gì)
-  enableMotion();
+  // iPhone: nếu chưa có quyền cảm biến thì xin ở lần chạm này
+  requestMotionPermission();
 
   if (state === "open" && button) {
     const { x, y, w, h } = button;
