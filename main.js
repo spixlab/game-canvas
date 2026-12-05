@@ -47,8 +47,13 @@ const EGG_DOTS = [
 const CONFETTI_COLORS = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#a855f7", "#fb923c"];
 
 // Độ khó: chỉnh các số này để trứng mở nhanh/chậm hơn
-const SHAKE_THRESHOLD = 4;  // m/s² — gia tốc phải thay đổi hơn mức này mới tính là lắc
-const SHAKE_POWER = 0.0008; // tiến độ cộng thêm khi lắc điện thoại (cao hơn = mở nhanh hơn)
+// Lực lắc = gia tốc do tay lắc gây ra (đã bỏ trọng lực), đơn vị m/s².
+// Cứ phát hiện đang lắc là thanh tiến độ đầy với tốc độ gần như cố định, nên lắc nhẹ hay mạnh đều mở nhanh:
+// lắc nhẹ ~1.1–1.3 giây, lắc vừa/mạnh ~0.8 giây (nhanh nhất = 1 / ((SHAKE_MAX - SHAKE_THRESHOLD) * SHAKE_POWER)).
+// Cầm yên hoặc đi bộ bình thường không làm trứng nứt.
+const SHAKE_THRESHOLD = 2;   // lực lắc phải vượt mức này mới tính (thấp hơn = nhạy hơn, nhưng dễ nhận nhầm khi đi bộ)
+const SHAKE_MAX = 3;         // lắc mạnh hơn mức này cũng chỉ tính bằng mức này → lắc nhẹ cũng nhanh gần bằng lắc mạnh
+const SHAKE_POWER = 1.25;    // tốc độ đầy thanh tiến độ khi đang lắc (cao hơn = mở nhanh hơn)
 // TODO: vuốt/chạm chỉ để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá 2 hằng số này và khối "TẠM THỜI" bên dưới.
 const SWIPE_POWER = 0.12;   // tiến độ cộng thêm khi vuốt (theo quãng đường vuốt)
 const TAP_POWER = 0.02;     // tiến độ cộng thêm mỗi lần chạm
@@ -528,29 +533,49 @@ function startRound() {
   openT = 0;
   gift = null;
   button = null;
-  lastAcc = null;
   state = "shake";
 }
 
 // ---------------------------------------------------------------------------
 // Điều khiển: lắc điện thoại (cảm biến) — kèm vuốt/chạm tạm thời để thử trên PC
 // ---------------------------------------------------------------------------
-let lastAcc = null;
 let motionListening = false;
+let gravity = null;      // ước lượng trọng lực, chỉ dùng khi máy không tự tách trọng lực
+let lastMotionStamp = 0;
 
 function onMotion(e) {
-  const a = e.accelerationIncludingGravity;
-  if (!a || a.x == null) return;
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null) return;
   motionActive = true;
 
-  if (lastAcc) {
-    // Lắc = gia tốc thay đổi đột ngột giữa hai lần đọc cảm biến
-    const delta = Math.hypot(a.x - lastAcc.x, a.y - lastAcc.y, a.z - lastAcc.z);
-    if (delta > SHAKE_THRESHOLD) {
-      addShake(Math.min(delta - SHAKE_THRESHOLD, 20) * SHAKE_POWER);
-    }
+  // Thời gian giữa hai lần đọc cảm biến, để tốc độ mở trứng như nhau trên mọi máy
+  const dt = lastMotionStamp ? clamp((e.timeStamp - lastMotionStamp) / 1000, 0, 0.1) : 0;
+  lastMotionStamp = e.timeStamp;
+
+  // Lấy gia tốc do tay lắc gây ra (không tính trọng lực)
+  let ax, ay, az;
+  const a = e.acceleration;
+  if (a && a.x != null) {
+    // Đa số điện thoại tự tách sẵn trọng lực
+    ax = a.x;
+    ay = a.y ?? 0;
+    az = a.z ?? 0;
+  } else {
+    // Máy không tự tách: ước lượng trọng lực bằng bộ lọc thông thấp rồi trừ đi
+    if (!gravity) gravity = { x: g.x, y: g.y ?? 0, z: g.z ?? 0 };
+    const k = 1 - Math.exp(-dt / 0.15);
+    gravity.x += (g.x - gravity.x) * k;
+    gravity.y += ((g.y ?? 0) - gravity.y) * k;
+    gravity.z += ((g.z ?? 0) - gravity.z) * k;
+    ax = g.x - gravity.x;
+    ay = (g.y ?? 0) - gravity.y;
+    az = (g.z ?? 0) - gravity.z;
   }
-  lastAcc = { x: a.x, y: a.y, z: a.z };
+
+  const force = Math.hypot(ax, ay, az);
+  if (force > SHAKE_THRESHOLD) {
+    addShake((Math.min(force, SHAKE_MAX) - SHAKE_THRESHOLD) * SHAKE_POWER * dt);
+  }
 }
 
 function enableMotion() {
