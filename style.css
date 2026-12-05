@@ -1,0 +1,30 @@
+/* Xoá margin/padding mặc định để canvas phủ kín màn hình */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;          /* Không hiện thanh cuộn */
+  background: #1e1b4b;
+}
+
+canvas {
+  display: block;            /* Tránh khoảng trống nhỏ phía dưới canvas (inline element) */
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;            /* Trình duyệt mobile: tính cả thanh địa chỉ */
+  touch-action: none;        /* Chặn cuộn/zoom khi chạm trên mobile */
+
+  /* Chặn bôi đen, menu giữ lâu và vệt sáng khi chạm trên mobile */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}

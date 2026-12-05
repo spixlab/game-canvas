@@ -1,0 +1,754 @@
+// =============================================================================
+// Lắc Trứng Nhận Quà — game mobile đơn giản bằng HTML Canvas
+// =============================================================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// ---------------------------------------------------------------------------
+// Cấu hình
+// ---------------------------------------------------------------------------
+const RARITY = {
+  common:    { label: "Thường",      color: "#cbd5e1" },
+  rare:      { label: "Hiếm",        color: "#38bdf8" },
+  epic:      { label: "Sử thi",      color: "#c084fc" },
+  legendary: { label: "Huyền thoại", color: "#fbbf24" },
+};
+
+// weight càng lớn thì quà càng dễ ra
+const GIFTS = [
+  { icon: "🍬", name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
+  { icon: "🎈", name: "Bóng bay",         rarity: "common",    weight: 25 },
+  { icon: "🧸", name: "Gấu bông",         rarity: "common",    weight: 20 },
+  { icon: "🎁", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
+  { icon: "⭐", name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
+  { icon: "💎", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
+  { icon: "👑", name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
+];
+
+// Mỗi quả trứng mới chọn ngẫu nhiên một bộ màu
+const EGG_PALETTES = [
+  { base: "#fde68a", shade: "#f59e0b", band: "#ef4444" },
+  { base: "#bae6fd", shade: "#0ea5e9", band: "#6366f1" },
+  { base: "#fbcfe8", shade: "#ec4899", band: "#8b5cf6" },
+  { base: "#bbf7d0", shade: "#22c55e", band: "#f97316" },
+];
+
+// Chấm trang trí trên vỏ trứng (toạ độ chuẩn hoá theo kích thước trứng)
+const EGG_DOTS = [
+  { x: -0.2, y: -0.26, r: 0.05 },
+  { x: 0.14, y: -0.32, r: 0.04 },
+  { x: 0.06, y: -0.13, r: 0.035 },
+  { x: -0.24, y: 0.33, r: 0.04 },
+  { x: 0.22, y: 0.31, r: 0.05 },
+  { x: 0.0, y: 0.41, r: 0.035 },
+];
+
+const CONFETTI_COLORS = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#a855f7", "#fb923c"];
+
+// Độ khó: chỉnh các số này để trứng mở nhanh/chậm hơn
+const SHAKE_THRESHOLD = 4;  // m/s² — gia tốc phải thay đổi hơn mức này mới tính là lắc
+const SHAKE_POWER = 0.0008; // tiến độ cộng thêm khi lắc điện thoại (cao hơn = mở nhanh hơn)
+// TODO: vuốt/chạm chỉ để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá 2 hằng số này và khối "TẠM THỜI" bên dưới.
+const SWIPE_POWER = 0.12;   // tiến độ cộng thêm khi vuốt (theo quãng đường vuốt)
+const TAP_POWER = 0.02;     // tiến độ cộng thêm mỗi lần chạm
+
+const CRACK_POINTS = 10;    // số đoạn của đường nứt chính
+const CRACK_START = 0.1;    // tiến độ bắt đầu xuất hiện vết nứt
+const CRACK_FULL = 0.85;    // tiến độ vết nứt chạy hết ngang quả trứng
+
+const TEXT_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+// ---------------------------------------------------------------------------
+// Trạng thái game
+// ---------------------------------------------------------------------------
+let state = "start";      // "start" | "shake" | "open"
+let egg = newEgg();
+let progress = 0;         // 0 → 1, đầy thì trứng vỡ
+let crackStage = 0;
+let wobble = 0;           // độ rung của trứng, giảm dần theo thời gian
+let openT = 0;            // thời gian kể từ lúc trứng vỡ
+let gift = null;
+let particles = [];
+let button = null;        // vùng bấm của nút "Lắc quả mới"
+let time = 0;
+let motionActive = false; // đã nhận được dữ liệu cảm biến chuyển động chưa
+
+// ---------------------------------------------------------------------------
+// Kích thước & bố cục
+// ---------------------------------------------------------------------------
+let width = 0;
+let height = 0;
+const layout = {};
+let bgGradient = null;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  layout.u = Math.min(width, height, 700) / 100; // đơn vị co giãn cho chữ & chi tiết
+  layout.eggH = Math.min(height * 0.4, (width * 0.7) / 0.76);
+  layout.eggW = layout.eggH * 0.76;
+  layout.cx = width / 2;
+  layout.cy = height * 0.47;
+  layout.topY = height * 0.13;
+  layout.bottomY = height * 0.86;
+
+  bgGradient = ctx.createRadialGradient(
+    layout.cx, layout.cy, 0,
+    layout.cx, layout.cy, Math.hypot(width, height) * 0.6
+  );
+  bgGradient.addColorStop(0, "#6d28d9");
+  bgGradient.addColorStop(1, "#1e1b4b");
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+// ---------------------------------------------------------------------------
+// Tiện ích
+// ---------------------------------------------------------------------------
+function rand(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function easeOutBack(x) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+function vibrate(pattern) {
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+
+function pickGift() {
+  const total = GIFTS.reduce((sum, g) => sum + g.weight, 0);
+  let r = Math.random() * total;
+  for (const g of GIFTS) {
+    r -= g.weight;
+    if (r < 0) return g;
+  }
+  return GIFTS[0];
+}
+
+// ---------------------------------------------------------------------------
+// Trứng & vết nứt
+// ---------------------------------------------------------------------------
+function newEgg() {
+  return {
+    palette: EGG_PALETTES[Math.floor(Math.random() * EGG_PALETTES.length)],
+    cracks: makeCracks(),
+  };
+}
+
+// Số điểm của đường nứt chính đang hiện, tính từ giữa ra mỗi bên
+function crackReach(p) {
+  const f = clamp((p - CRACK_START) / (CRACK_FULL - CRACK_START), 0, 1);
+  return Math.round((f * CRACK_POINTS) / 2);
+}
+
+function makeCracks() {
+  // Đường nứt chính: zigzag chạy ngang quả trứng, cũng là đường tách vỏ khi vỡ
+  const main = [];
+  for (let i = 0; i <= CRACK_POINTS; i++) {
+    main.push({
+      x: -0.56 + (1.12 * i) / CRACK_POINTS,
+      y: -0.02 + (i % 2 === 0 ? -0.04 : 0.04) + rand(-0.015, 0.015),
+    });
+  }
+
+  // Các nhánh nứt nhỏ, mọc ra từ phần đường nứt chính đã hiện
+  const mid = CRACK_POINTS / 2;
+  const branches = [0.4, 0.55, 0.7, 0.85].map((at) => {
+    const k = clamp(crackReach(at), 1, mid - 1);
+    let p = main[mid + Math.round(rand(-k, k))];
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const pts = [p];
+    for (let j = 0; j < 3; j++) {
+      p = { x: p.x + rand(-0.05, 0.05), y: p.y + dir * rand(0.04, 0.07) };
+      pts.push(p);
+    }
+    return { at, pts };
+  });
+
+  return { main, branches };
+}
+
+// Hình quả trứng, tâm ở gốc toạ độ, đầu trên nhỏ hơn đầu dưới
+function eggPath(w, h) {
+  ctx.beginPath();
+  ctx.moveTo(0, -h / 2);
+  ctx.bezierCurveTo(w * 0.32, -h / 2, w / 2, -h * 0.12, w / 2, h * 0.1);
+  ctx.bezierCurveTo(w / 2, h * 0.36, w * 0.3, h / 2, 0, h / 2);
+  ctx.bezierCurveTo(-w * 0.3, h / 2, -w / 2, h * 0.36, -w / 2, h * 0.1);
+  ctx.bezierCurveTo(-w / 2, -h * 0.12, -w * 0.32, -h / 2, 0, -h / 2);
+  ctx.closePath();
+}
+
+function polyline(pts, w, h, from = 0, to = pts.length - 1) {
+  ctx.beginPath();
+  for (let i = from; i <= to; i++) {
+    const x = pts[i].x * w;
+    const y = pts[i].y * h;
+    if (i === from) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+}
+
+function drawEggBody(w, h, pal) {
+  // Thân trứng với ánh sáng từ góc trên bên trái
+  eggPath(w, h);
+  const g = ctx.createRadialGradient(-w * 0.18, -h * 0.22, w * 0.05, 0, 0, h * 0.62);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.35, pal.base);
+  g.addColorStop(1, pal.shade);
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  // Hoa văn: dải zigzag và chấm tròn
+  ctx.save();
+  eggPath(w, h);
+  ctx.clip();
+
+  const bandY = h * 0.17;
+  const amp = h * 0.04;
+  const seg = w / 8;
+  ctx.beginPath();
+  for (let i = 0, x = -w; x <= w; i++, x += seg) {
+    const y = bandY + (i % 2 ? -amp : amp);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineWidth = h * 0.05;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = pal.band;
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  for (const d of EGG_DOTS) {
+    ctx.beginPath();
+    ctx.arc(d.x * w, d.y * h, d.r * w, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Viền
+  eggPath(w, h);
+  ctx.lineWidth = Math.max(2, w * 0.015);
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.25)";
+  ctx.stroke();
+}
+
+function drawCracks(w, h) {
+  const k = crackReach(progress);
+  if (k === 0) return;
+  const mid = CRACK_POINTS / 2;
+
+  ctx.save();
+  eggPath(w, h);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(68, 34, 12, 0.85)";
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  ctx.lineWidth = Math.max(2, w * 0.018);
+  polyline(egg.cracks.main, w, h, mid - k, mid + k);
+  ctx.stroke();
+
+  ctx.lineWidth = Math.max(1.5, w * 0.011);
+  for (const b of egg.cracks.branches) {
+    if (progress < b.at) continue;
+    polyline(b.pts, w, h);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Vẽ trứng, xoay quanh điểm đáy để trông như đang lắc lư
+function drawEgg(x, y, angle) {
+  const { eggW: w, eggH: h } = layout;
+  ctx.save();
+  ctx.translate(x, y + h / 2);
+  ctx.rotate(angle);
+  ctx.translate(0, -h / 2);
+  drawEggBody(w, h, egg.palette);
+  drawCracks(w, h);
+  ctx.restore();
+}
+
+function drawShadow(x) {
+  const { cy, eggW, eggH } = layout;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+  ctx.beginPath();
+  ctx.ellipse(x, cy + eggH / 2, eggW * 0.42, eggH * 0.05, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Nửa vỏ trứng sau khi vỡ: top = true là nửa trên
+function piecePath(w, h, top) {
+  const pts = egg.cracks.main;
+  polyline(pts, w, h);
+  const edgeY = top ? -h : h;
+  ctx.lineTo(pts[pts.length - 1].x * w, edgeY);
+  ctx.lineTo(pts[0].x * w, edgeY);
+  ctx.closePath();
+}
+
+function drawShellPiece(top, x, y, angle) {
+  const { eggW: w, eggH: h } = layout;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  piecePath(w, h, top);
+  ctx.clip();
+  drawEggBody(w, h, egg.palette);
+
+  // Mép vỡ màu sáng (mặt trong của vỏ)
+  eggPath(w, h);
+  ctx.clip();
+  polyline(egg.cracks.main, w, h);
+  ctx.strokeStyle = "#fff7ed";
+  ctx.lineWidth = w * 0.03;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawShellPieces(t) {
+  const alpha = 1 - t / 0.9;
+  if (alpha <= 0) return;
+  const { cx, cy, eggW: w, eggH: h } = layout;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  drawShellPiece(true, cx + w * 0.9 * t, cy + h * (-2.2 * t + 2.8 * t * t), 2.5 * t); // nửa trên bay lên
+  drawShellPiece(false, cx - w * 0.3 * t, cy + h * 1.5 * t * t, -0.8 * t);           // nửa dưới rơi xuống
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Hạt hiệu ứng: mảnh vỏ & pháo giấy
+// ---------------------------------------------------------------------------
+function spawnChips() {
+  const { cx, cy, eggW, eggH, u } = layout;
+  for (let i = 0; i < 8; i++) {
+    particles.push({
+      kind: "chip",
+      x: cx + rand(-eggW * 0.3, eggW * 0.3),
+      y: cy - eggH * 0.02,
+      vx: rand(-150, 150) * (u / 4),
+      vy: rand(-350, -150) * (u / 4),
+      rot: rand(0, Math.PI * 2),
+      vr: rand(-10, 10),
+      size: rand(4, 9) * (u / 4),
+      color: egg.palette.base,
+      life: 1.2,
+    });
+  }
+}
+
+function spawnConfetti() {
+  const { cx, cy, eggH, u } = layout;
+  const s = u / 4;
+  for (let i = 0; i < 90; i++) {
+    particles.push({
+      kind: "confetti",
+      x: cx,
+      y: cy - eggH * 0.08,
+      vx: rand(-450, 450) * s,
+      vy: rand(-900, -300) * s,
+      rot: rand(0, Math.PI * 2),
+      vr: rand(-12, 12),
+      size: rand(6, 12) * s,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      life: rand(1.5, 2.8),
+    });
+  }
+}
+
+function updateParticles(dt) {
+  const s = layout.u / 4;
+  for (const p of particles) {
+    p.vy += 1400 * s * dt;
+    if (p.kind === "confetti") {
+      // Pháo giấy bị cản gió nên rơi chậm, lả tả
+      p.vx *= Math.exp(-1.5 * dt);
+      p.vy = Math.min(p.vy, 260 * s);
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.rot += p.vr * dt;
+    p.life -= dt;
+  }
+  particles = particles.filter((p) => p.life > 0 && p.y < height + 50);
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.life * 2);
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.fillStyle = p.color;
+    if (p.kind === "chip") {
+      ctx.beginPath();
+      ctx.moveTo(-p.size, -p.size * 0.6);
+      ctx.lineTo(p.size, -p.size * 0.3);
+      ctx.lineTo(0, p.size);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+    }
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Giao diện: chữ, thanh tiến độ, nút
+// ---------------------------------------------------------------------------
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawText(text, x, y, size, color, weight = "700") {
+  ctx.font = `${weight} ${size}px ${TEXT_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y, width * 0.9);
+}
+
+function drawPill(text, x, y, color) {
+  const size = 4 * layout.u;
+  ctx.font = `700 ${size}px ${TEXT_FONT}`;
+  const pw = ctx.measureText(text).width + size * 1.6;
+  const ph = size * 1.9;
+  roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = "#1e1b4b";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
+}
+
+function drawProgressBar() {
+  const { cx, u } = layout;
+  const bw = Math.min(width * 0.7, 360);
+  const bh = Math.max(12, 2.6 * u);
+  const x = cx - bw / 2;
+  const y = layout.bottomY - bh / 2;
+
+  roundRect(x, y, bw, bh, bh / 2);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+  ctx.fill();
+
+  if (progress > 0) {
+    const g = ctx.createLinearGradient(x, 0, x + bw, 0);
+    g.addColorStop(0, "#facc15");
+    g.addColorStop(1, "#f97316");
+    roundRect(x, y, Math.max(bh, bw * progress), bh, bh / 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+}
+
+// Vẽ nút và trả về vùng bấm của nó
+function drawButton(label, x, y) {
+  const bw = Math.min(width * 0.7, 300);
+  const bh = clamp(12 * layout.u, 48, 64);
+  const rect = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
+
+  roundRect(rect.x, rect.y, bw, bh, bh / 2);
+  const g = ctx.createLinearGradient(0, rect.y, 0, rect.y + bh);
+  g.addColorStop(0, "#fb923c");
+  g.addColorStop(1, "#ea580c");
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  ctx.font = `800 ${bh * 0.36}px ${TEXT_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, x, y);
+  return rect;
+}
+
+// ---------------------------------------------------------------------------
+// Logic game
+// ---------------------------------------------------------------------------
+function addShake(amount) {
+  if (state !== "shake") return;
+  progress = Math.min(1, progress + amount);
+  wobble = Math.min(1, wobble + amount * 12);
+
+  // Mỗi 1/4 tiến độ: rung máy và văng vài mảnh vỏ
+  const stage = Math.floor(progress * 4);
+  if (stage > crackStage) {
+    crackStage = stage;
+    if (progress < 1) {
+      vibrate(30);
+      spawnChips();
+    }
+  }
+
+  if (progress >= 1) openEgg();
+}
+
+function openEgg() {
+  state = "open";
+  openT = 0;
+  gift = pickGift();
+  spawnConfetti();
+  vibrate([60, 40, 120]);
+}
+
+function startRound() {
+  egg = newEgg();
+  progress = 0;
+  crackStage = 0;
+  wobble = 0;
+  openT = 0;
+  gift = null;
+  button = null;
+  lastAcc = null;
+  state = "shake";
+}
+
+// ---------------------------------------------------------------------------
+// Điều khiển: lắc điện thoại (cảm biến) — kèm vuốt/chạm tạm thời để thử trên PC
+// ---------------------------------------------------------------------------
+let lastAcc = null;
+let motionListening = false;
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  motionActive = true;
+
+  if (lastAcc) {
+    // Lắc = gia tốc thay đổi đột ngột giữa hai lần đọc cảm biến
+    const delta = Math.hypot(a.x - lastAcc.x, a.y - lastAcc.y, a.z - lastAcc.z);
+    if (delta > SHAKE_THRESHOLD) {
+      addShake(Math.min(delta - SHAKE_THRESHOLD, 20) * SHAKE_POWER);
+    }
+  }
+  lastAcc = { x: a.x, y: a.y, z: a.z };
+}
+
+function enableMotion() {
+  if (motionListening || typeof DeviceMotionEvent === "undefined") return;
+
+  const listen = () => {
+    window.addEventListener("devicemotion", onMotion);
+    motionListening = true;
+  };
+
+  if (typeof DeviceMotionEvent.requestPermission === "function") {
+    // iOS 13+: phải xin quyền, và phải gọi ngay trong sự kiện chạm của người dùng
+    DeviceMotionEvent.requestPermission()
+      .then((res) => {
+        if (res === "granted") listen();
+      })
+      .catch(() => {});
+  } else {
+    listen();
+  }
+}
+
+// ----- TẠM THỜI: vuốt/chạm để thử trên PC. Bản hoàn chỉnh chỉ dùng lắc → xoá khối này. -----
+let pointer = null;
+
+canvas.addEventListener("pointerdown", (e) => {
+  pointer = { x: e.clientX, y: e.clientY };
+  addShake(TAP_POWER);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointer) return;
+  const dist = Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y);
+  pointer = { x: e.clientX, y: e.clientY };
+  addShake(Math.min((dist / Math.min(width, height)) * SWIPE_POWER, 0.03));
+});
+
+window.addEventListener("pointerup", () => (pointer = null));
+window.addEventListener("pointercancel", () => (pointer = null));
+// ----- HẾT KHỐI TẠM THỜI -----
+
+canvas.addEventListener("click", (e) => {
+  if (state === "start") {
+    enableMotion();
+    state = "shake";
+  } else if (state === "open" && button) {
+    const { x, y, w, h } = button;
+    if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
+      startRound();
+    }
+  }
+});
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------------------------------------------------------------------------
+// Vẽ từng màn hình
+// ---------------------------------------------------------------------------
+function renderStart() {
+  const { cx, cy, u } = layout;
+  drawShadow(cx);
+  drawEgg(cx, cy, Math.sin(time * 2.2) * 0.08);
+
+  drawText("Lắc Trứng Nhận Quà", cx, layout.topY, 8 * u, "#ffffff", "800");
+  ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time * 4);
+  drawText("Chạm để bắt đầu", cx, layout.bottomY, 5 * u, "#fde68a", "600");
+  ctx.globalAlpha = 1;
+}
+
+function renderShake() {
+  const { cx, cy, u, eggW } = layout;
+  const angle =
+    Math.sin(time * 32) * wobble * 0.22 +   // rung mạnh khi đang lắc
+    Math.sin(time * 55) * progress * 0.025 + // càng gần vỡ càng run
+    Math.sin(time * 2) * 0.03;               // lắc lư nhẹ khi đứng yên
+  const dx = Math.sin(time * 41) * wobble * eggW * 0.06;
+
+  drawShadow(cx + dx);
+  drawEgg(cx + dx, cy, angle);
+
+  // TODO: bản hoàn chỉnh chỉ dùng lắc → luôn hiện "Lắc điện thoại để mở trứng!"
+  const hint = motionActive ? "Lắc điện thoại để mở trứng!" : "Lắc điện thoại hoặc vuốt qua lại!";
+  drawText(hint, cx, layout.topY, 5 * u, "#ffffff", "700");
+  drawProgressBar();
+}
+
+function renderOpen() {
+  const { cx, cy, eggH, u } = layout;
+  const t = openT;
+  const color = RARITY[gift.rarity].color;
+  const appear = clamp((t - 0.1) / 0.6, 0, 1);
+  const gy = cy - eggH * 0.08 + Math.sin(time * 2) * u * 0.8;
+
+  // Tia sáng xoay sau món quà, màu theo độ hiếm
+  ctx.save();
+  ctx.translate(cx, gy);
+  ctx.rotate(time * 0.4);
+  ctx.globalAlpha = appear * 0.25;
+  ctx.fillStyle = color;
+  const R = Math.hypot(width, height);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, a, a + Math.PI / 14);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Quầng sáng
+  const glow = ctx.createRadialGradient(cx, gy, 0, cx, gy, eggH * 0.55);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, color + "00");
+  ctx.globalAlpha = appear * 0.6;
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalAlpha = 1;
+
+  // Món quà bật ra
+  const s = easeOutBack(appear);
+  if (s > 0) {
+    ctx.save();
+    ctx.translate(cx, gy);
+    ctx.scale(s, s);
+    ctx.font = `${eggH * 0.5}px ${EMOJI_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(gift.icon, 0, 0);
+    ctx.restore();
+  }
+
+  drawShellPieces(t);
+  drawParticles(); // vẽ pháo giấy trước để không che chữ và nút
+
+  // Tên quà & độ hiếm
+  const textAlpha = clamp((t - 0.5) / 0.3, 0, 1);
+  if (textAlpha > 0) {
+    ctx.globalAlpha = textAlpha;
+    drawText("Chúc mừng!", cx, layout.topY, 8 * u, "#ffffff", "800");
+    const nameY = cy + eggH * 0.32;
+    drawText(gift.name, cx, nameY, 7 * u, "#ffffff", "800");
+    drawPill(RARITY[gift.rarity].label, cx, nameY + 9 * u, color);
+    ctx.globalAlpha = 1;
+  }
+
+  // Nút chơi lại (hiện sau 1 giây để tránh bấm nhầm khi đang lắc)
+  const btnAlpha = clamp((t - 1) / 0.3, 0, 1);
+  button = null;
+  if (btnAlpha > 0) {
+    ctx.globalAlpha = btnAlpha;
+    button = drawButton("Lắc quả mới", cx, layout.bottomY);
+    ctx.globalAlpha = 1;
+  }
+
+  // Chớp sáng lúc trứng vỡ
+  const flash = 1 - t / 0.3;
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${flash * 0.85})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game loop
+// ---------------------------------------------------------------------------
+function update(dt) {
+  time += dt;
+  wobble *= Math.exp(-5 * dt);
+  if (state === "open") openT += dt;
+  updateParticles(dt);
+}
+
+function render() {
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
+
+  if (state === "start") {
+    renderStart();
+  } else if (state === "shake") {
+    renderShake();
+    drawParticles();
+  } else {
+    renderOpen(); // tự vẽ pháo giấy bên dưới lớp chữ
+  }
+}
+
+let lastTime = performance.now();
+
+function loop(now) {
+  // dt tính bằng giây; giới hạn tối đa để tránh "nhảy cóc" khi chuyển tab rồi quay lại
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
