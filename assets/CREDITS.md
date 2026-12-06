@@ -98,8 +98,8 @@ Hiện trong ô 44×44px, không có khung (số lượng nằm trong nhãn bo t
 
 ## Nút 2 cột hai bên (`sideButtons`)
 
-Mỗi nút là một nền tròn tím nhạt viền trắng (đường kính tối đa 46px, do code vẽ) và ảnh to hơn nền
-(khoảng 53×53px) đặt lệch lên, phần trên ảnh thò ra ngoài nền tròn. Không hiện tên nút.
+Mỗi nút là một nền tròn tím nhạt viền trắng (đường kính tối đa 50px, do code vẽ) và ảnh to hơn nền
+(khoảng 58×58px) đặt lệch lên, phần trên ảnh thò ra ngoài nền tròn. Không hiện tên nút.
 Ảnh thay thế nên vuông, phần dưới ảnh sẽ nằm trong nền tròn. Lấy nguyên bản (kiểu "Color") từ Microsoft Fluent UI Emoji,
 giấy phép MIT. Các chức năng hiện chỉ là tên mẫu, chưa gắn hành động.
 
@@ -108,7 +108,7 @@ giấy phép MIT. Các chức năng hiện chỉ là tên mẫu, chưa gắn hà
 | Kiểu | Khai báo thêm trong nút | Hiện |
 |---|---|---|
 | Chỉ có icon | (không có gì) | Nền tròn + icon |
-| Thanh tiến độ + phần thưởng | `"progress": { "value": 3, "max": 5, "reward": "assets/gift-mystery.svg" }` | Thanh vàng → cam đè lên phần dưới nền tròn, đầy `value/max`; ảnh phần thưởng (20×20px) đè lên cuối thanh. Đủ tiến độ thì ảnh phần thưởng nhún nhẹ |
+| Thanh tiến độ + phần thưởng | `"progress": { "value": 3, "max": 5, "reward": "assets/gift-mystery.svg" }` | Thanh vàng → cam đè lên phần dưới nền tròn, to bằng nhãn đếm ngược, đầy `value/max`; ảnh phần thưởng (22×22px) đè lên cuối thanh. Đủ tiến độ thì ảnh phần thưởng nhún nhẹ |
 | Đếm ngược | `"countdown": 3600` (số giây còn lại, tính từ lúc mở game) hoặc `"countdown": "2026-12-31T23:59:59+07:00"` (thời điểm kết thúc) | Nhãn tím đậm chữ trắng đè lên phần dưới nền tròn (cùng chỗ với thanh tiến độ), chạy từng giây: `2d 05h` (từ 1 ngày), `01:02:05` (từ 1 giờ), `04:05`. Hết giờ thì đứng ở `00:00` |
 
 - Có cả `progress` và `countdown` thì hiện thanh tiến độ.

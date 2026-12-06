@@ -1206,15 +1206,15 @@ const ITEM_FONT_SIZE = 12; // cỡ chữ nhãn số lượng ô vật phẩm; ch
 // Hai cột nút hai bên màn hình (danh sách nút: "sideButtons" trong config.json).
 // Mỗi cột nằm trong một hộp, hiện tối đa "sideButtons.visible" icon (mặc định 6); nhiều hơn thì có mũi tên
 // ở 2 đầu hộp và kéo lên / xuống (hoặc bấm mũi tên, lăn chuột) để xem các icon còn lại
-const SIDE_COL_W = 56;      // bề ngang phần vẽ mỗi nút (px)
-const SIDE_BOX_W = 62;      // bề ngang hộp (px)
+const SIDE_COL_W = 60;      // bề ngang phần vẽ mỗi nút (px)
+const SIDE_BOX_W = 66;      // bề ngang hộp (px)
 const SIDE_BOX_PAD = 4;     // khoảng đệm trên / dưới trong hộp (px)
 const SIDE_BOX_BG = "rgba(24, 10, 60, 0.22)"; // nền hộp: tím đậm, trong suốt nhiều, không viền; 2 đầu bo tròn hẳn
 const SIDE_ARROW_H = 14;    // chỗ cho mũi tên ở mỗi đầu hộp (chỉ có khi còn icon bị ẩn)
 const SIDE_CIRCLE_MIN = 28; // màn hình thấp quá: bớt số icon hiện để nền tròn không nhỏ hơn chừng này (px)
 const SIDE_DRAG_START = 8;  // kéo quá chừng này px theo chiều dọc mới tính là cuộn hộp (chưa tới thì là bấm nút)
 const SIDE_GAP = 4;         // khoảng cách giữa 2 nút trong cột (px)
-const SIDE_CIRCLE_MAX = 46; // đường kính tối đa của nền tròn mỗi nút (px); màn hình thấp thì nút nhỏ lại
+const SIDE_CIRCLE_MAX = 50; // đường kính tối đa của nền tròn mỗi nút (px); màn hình thấp thì nút nhỏ lại
 // Ảnh to hơn nền tròn (1.15 lần đường kính) và đặt lệch lên: đáy ảnh nằm trong nền tròn,
 // phần trên thò ra ngoài nền tròn
 const SIDE_ICON_RATIO = 1.15;
@@ -1226,12 +1226,11 @@ const SIDE_PLATE_BOTTOM = "#7c3aed"; // màu nền tròn ở dưới
 // Thanh tiến độ và nhãn đếm ngược đè lên phần dưới nền tròn + icon, không chiếm thêm chỗ:
 // nút có thanh / nhãn vẫn cao bằng nút thường. Kích thước tính cho nền tròn to nhất, nút nhỏ lại thì co theo
 const SIDE_OVERLAY_LIFT = 5; // đường giữa của thanh / nhãn nằm trên đáy nền tròn chừng này px
+const SIDE_LABEL_H = 14;     // chiều cao thanh tiến độ và nhãn đếm ngược (2 kiểu to bằng nhau)
 // Kiểu "thanh tiến độ + phần thưởng" (mục "progress" của nút): ảnh phần thưởng đè lên cuối thanh
-const SIDE_BAR_H = 8;        // chiều cao thanh (px)
-const SIDE_BAR_W_RATIO = 0.9; // bề dài thanh = 0.9 lần đường kính nền tròn
-const SIDE_REWARD_SIZE = 20; // kích thước ảnh phần thưởng (px)
+const SIDE_BAR_W_RATIO = 0.95; // bề dài thanh = 0.95 lần đường kính nền tròn (cỡ nhãn đếm ngược dài nhất)
+const SIDE_REWARD_SIZE = 22;   // kích thước ảnh phần thưởng (px)
 // Kiểu "đếm ngược" (mục "countdown" của nút): nhãn thời gian
-const SIDE_TIMER_H = 14;         // chiều cao nhãn (px)
 const SIDE_TIMER_FONT_SIZE = 10; // cỡ chữ (px); chữ dài quá bề ngang cột thì tự nhỏ lại
 const SIDE_TIMER_BG = "rgba(46, 16, 101, 0.92)"; // nền nhãn (tím đậm), chữ trắng
 const ITEM_BONUS_FONT_SIZE = 9;     // cỡ chữ nhãn "+phần vượt giới hạn" (nhỏ hơn chữ số lượng)
@@ -1702,11 +1701,11 @@ function drawSideButtons() {
       drawSideArrow(b.cx, b.down.y + b.down.h / 2 - 1, 1, pos < b.maxScroll - 0.05);
     }
 
-    // Chỉ vẽ các nút trong phần hiện của hộp; chừa thêm 2px ở dưới cho ảnh phần thưởng của nút cuối thò xuống
-    // (2px = nửa khoảng cách giữa 2 nút, nên không lộ nút bị ẩn bên dưới)
+    // Chỉ vẽ các nút trong phần hiện của hộp; chừa thêm 5px ở dưới cho ảnh phần thưởng của nút cuối thò xuống
+    // (nút bị ẩn bên dưới không được vẽ khi hộp đứng yên, xem điều kiện bên dưới, nên không bị lộ)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(b.box.x - 4, b.port.y, b.box.w + 8, b.port.h + SIDE_GAP / 2);
+    ctx.rect(b.box.x - 4, b.port.y, b.box.w + 8, b.port.h + 5);
     ctx.clip();
     b.list.forEach((button, i) => {
       const r = sideButtonRect(b, i);
@@ -1783,16 +1782,19 @@ function drawSideButton(button, r, cx, circle) {
 // Cả cụm thanh + ảnh căn giữa cột. Đủ tiến độ thì ảnh phần thưởng nhún nhẹ để báo có quà nhận
 function drawSideProgress(progress, cx, plateBottom, circle, k) {
   const barW = circle * SIDE_BAR_W_RATIO;
-  const barH = SIDE_BAR_H * k;
+  const barH = SIDE_LABEL_H * k;
   const reward = SIDE_REWARD_SIZE * k;
   const bx = cx - (barW + reward / 2) / 2;
   const by = plateBottom - SIDE_OVERLAY_LIFT * k - barH / 2;
   const value = Math.min(1, progress.value / progress.max);
 
-  // Rãnh: tím đậm, viền trắng mảnh
+  // Rãnh: giống nhãn đếm ngược (tím đậm, bóng đổ nhẹ, viền trắng mảnh)
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 3, 0, 1);
   roundRect(bx, by, barW, barH, barH / 2);
   ctx.fillStyle = SIDE_TIMER_BG;
   ctx.fill();
+  ctx.restore();
   ctx.lineWidth = 1;
   ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
   ctx.stroke();
@@ -1801,7 +1803,9 @@ function drawSideProgress(progress, cx, plateBottom, circle, k) {
     const g = ctx.createLinearGradient(bx, 0, bx + barW, 0);
     g.addColorStop(0, "#facc15");
     g.addColorStop(1, "#f97316");
-    roundRect(bx + 1, by + 1, Math.max(barH - 2, (barW - 2) * value), barH - 2, (barH - 2) / 2);
+    const inset = 2; // chừa viền trắng
+    const fh = barH - 2 * inset;
+    roundRect(bx + inset, by + inset, Math.max(fh, (barW - 2 * inset) * value), fh, fh / 2);
     ctx.fillStyle = g;
     ctx.fill();
   }
@@ -1818,7 +1822,7 @@ function drawSideProgress(progress, cx, plateBottom, circle, k) {
 // Nhãn đếm ngược đè lên phần dưới nền tròn, cùng chỗ với thanh tiến độ; hết giờ thì đứng ở 00:00
 function drawSideCountdown(endTime, cx, plateBottom, k) {
   const text = formatCountdown((endTime - Date.now()) / 1000);
-  const h = SIDE_TIMER_H * k;
+  const h = SIDE_LABEL_H * k;
   const maxW = SIDE_COL_W - 2;
   let fontSize = SIDE_TIMER_FONT_SIZE * k;
   ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
