@@ -16,14 +16,15 @@ const RARITY = {
 };
 
 // weight càng lớn thì quà càng dễ ra; id dùng để lưu quà đã nhận (đừng đổi id của quà đã phát)
+// Ảnh của từng quà khai báo trong config.json, mục "assets.gifts", theo id
 const GIFTS = [
-  { id: "candy",   icon: "🍬", name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
-  { id: "balloon", icon: "🎈", name: "Bóng bay",         rarity: "common",    weight: 25 },
-  { id: "teddy",   icon: "🧸", name: "Gấu bông",         rarity: "common",    weight: 20 },
-  { id: "mystery", icon: "🎁", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
-  { id: "star",    icon: "⭐", name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
-  { id: "diamond", icon: "💎", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
-  { id: "crown",   icon: "👑", name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
+  { id: "candy",   name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
+  { id: "balloon", name: "Bóng bay",         rarity: "common",    weight: 25 },
+  { id: "teddy",   name: "Gấu bông",         rarity: "common",    weight: 20 },
+  { id: "mystery", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
+  { id: "star",    name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
+  { id: "diamond", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
+  { id: "crown",   name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
 ];
 
 // Mỗi quả trứng mới chọn ngẫu nhiên một bộ màu
@@ -74,12 +75,14 @@ const PAGE_DIM = 0.45;            // màn home tối dần tới mức này khi 
 const CLAIM_BUTTON_DELAY = 1; // giây sau khi trứng vỡ thì hiện nút "Nhận" (tránh bấm nhầm khi đang lắc)
 const AUTO_CLAIM_DELAY = 2;   // giây sau khi nút hiện mà chưa bấm thì tự nhận quà
 
+// Đường dẫn mọi ảnh (nút, ô vàng, icon menu, ảnh quà...) nằm trong file này, xem assets/CREDITS.md
+const CONFIG_FILE = "config.json";
+
 const CRACK_POINTS = 10;    // số đoạn của đường nứt chính
 const CRACK_START = 0.1;    // tiến độ bắt đầu xuất hiện vết nứt
 const CRACK_FULL = 0.85;    // tiến độ vết nứt chạy hết ngang quả trứng
 
 const TEXT_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 // ---------------------------------------------------------------------------
 // Trạng thái game
@@ -106,18 +109,61 @@ let pageDrag = null;      // ngón tay đang kéo để chuyển màn
 // ---------------------------------------------------------------------------
 // Kích thước & bố cục
 // ---------------------------------------------------------------------------
+// Kích thước của game (px theo toạ độ vẽ). Điện thoại: đúng bằng màn hình.
+// Màn hình lớn (máy tính bảng, PC): cả game vẽ trong một khung dọc ở giữa màn hình và được phóng to đều,
+// nên chữ, icon, khoảng cách giữ đúng tỉ lệ như trên điện thoại; phần màn hình hai bên khung chỉ có nền
 let width = 0;
 let height = 0;
 const layout = {};
 let bgGradient = null;
+let pixelRatio = 1; // số điểm ảnh thật cho mỗi px của game (mật độ điểm ảnh của máy × mức phóng to)
+const STAGE_MAX_ASPECT = 0.75; // khung game rộng tối đa 0.75 lần chiều cao (máy tính bảng dọc vừa khít)...
+const STAGE_MIN_WIDTH = 360;   // ...nhưng không hẹp hơn chừng này px (trừ khi màn hình hẹp hơn)
+// Khung rộng hơn STAGE_REF_W px và cao hơn STAGE_REF_H px thì phóng to cả game, giữ khung ở cỡ tương đương
+// một điện thoại lớn; điện thoại (kể cả máy lớn như 430×932) không bị phóng to
+const STAGE_REF_W = 430;
+const STAGE_REF_H = 760;
+// Cả màn hình thật, tính theo toạ độ của game: x = mép trái màn hình (âm nếu khung game ở giữa), w = bề ngang;
+// scale = mức phóng to (1 trên điện thoại)
+const view = { x: 0, w: 0, scale: 1 };
+
+// Vùng an toàn của màn hình (tai thỏ, thanh home trên iPhone) để giao diện không bị che.
+// Canvas không đọc được env() của CSS nên đo qua một thẻ ẩn (không hiện gì, không bấm được).
+const safe = { top: 0, right: 0, bottom: 0, left: 0 };
+const safeProbe = document.createElement("div");
+safeProbe.style.cssText =
+  "position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;" +
+  "padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+document.body.appendChild(safeProbe);
+
+// Đọc vùng an toàn rồi đổi sang toạ độ của game (khung game ở giữa thì phần che ở 2 mép màn hình
+// có thể nằm ngoài khung: chỉ tính phần lấn vào khung)
+function readSafeArea(stageLeft, stageRight, scale) {
+  const cs = getComputedStyle(safeProbe);
+  safe.top = (parseFloat(cs.paddingTop) || 0) / scale;
+  safe.right = Math.max(0, (parseFloat(cs.paddingRight) || 0) - stageRight) / scale;
+  safe.bottom = (parseFloat(cs.paddingBottom) || 0) / scale;
+  safe.left = Math.max(0, (parseFloat(cs.paddingLeft) || 0) - stageLeft) / scale;
+}
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
-  width = window.innerWidth;
-  height = window.innerHeight;
-  canvas.width = Math.floor(width * dpr);
-  canvas.height = Math.floor(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const screenW = window.innerWidth;
+  const screenH = window.innerHeight;
+  // Khung game: căn giữa, cao bằng màn hình, rộng tối đa STAGE_MAX_ASPECT lần chiều cao
+  const stageW = Math.min(screenW, Math.max(STAGE_MIN_WIDTH, screenH * STAGE_MAX_ASPECT));
+  const stageX = (screenW - stageW) / 2;
+  const scale = Math.max(1, Math.min(stageW / STAGE_REF_W, screenH / STAGE_REF_H));
+  view.scale = scale;
+  view.x = -stageX / scale;
+  view.w = screenW / scale;
+  width = stageW / scale;
+  height = screenH / scale;
+  pixelRatio = dpr * scale;
+  readSafeArea(stageX, screenW - stageX - stageW, scale);
+  canvas.width = Math.floor(screenW * dpr);
+  canvas.height = Math.floor(screenH * dpr);
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, stageX * dpr, 0);
 
   layout.u = Math.min(width, height, 700) / 100; // đơn vị co giãn cho chữ & chi tiết
   layout.eggH = Math.min(height * 0.4, (width * 0.7) / 0.76);
@@ -129,7 +175,7 @@ function resize() {
 
   bgGradient = ctx.createRadialGradient(
     layout.cx, layout.cy, 0,
-    layout.cx, layout.cy, Math.hypot(width, height) * 0.6
+    layout.cx, layout.cy, Math.hypot(view.w, height) * 0.6
   );
   bgGradient.addColorStop(0, "#6d28d9");
   bgGradient.addColorStop(1, "#1e1b4b");
@@ -137,6 +183,19 @@ function resize() {
 
 window.addEventListener("resize", resize);
 resize();
+
+// Vị trí ngón tay / chuột theo toạ độ của game
+function gameX(e) {
+  return e.clientX / view.scale + view.x;
+}
+function gameY(e) {
+  return e.clientY / view.scale;
+}
+
+// Tô kín cả màn hình thật (cả hai bên khung game trên màn hình lớn) bằng fillStyle đang đặt
+function fillScreen() {
+  ctx.fillRect(view.x - 1, 0, view.w + 2, height);
+}
 
 // ---------------------------------------------------------------------------
 // Tiện ích
@@ -499,7 +558,7 @@ function drawProgressBar(value, y, bw, bh) {
 // Vẽ nút và trả về vùng bấm của nó.
 // timeLeft (1 → 0): thanh đếm ngược sát mép dưới của nút, ngắn dần khi hết giờ. null = không có thanh.
 function drawButton(label, x, y, timeLeft = null) {
-  const bw = Math.min(width * 0.7, 300);
+  const bw = Math.min(width * 0.7, 300, centerMaxWidth());
   const bh = clamp(12 * layout.u, 48, 64);
   const rect = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
 
@@ -533,37 +592,165 @@ function drawButton(label, x, y, timeLeft = null) {
 }
 
 // ---------------------------------------------------------------------------
+// Ảnh: đọc đường dẫn trong config.json rồi tải hết trong lúc hiện màn hình loading,
+// để khi vào game là đã có đủ ảnh
+// ---------------------------------------------------------------------------
+const ASSETS = [];          // các ảnh màn hình loading phải chờ (ảnh lỗi cũng tính là xong để game không bị kẹt)
+let configLoaded = false;   // đã đọc xong config.json (kể cả khi đọc lỗi)
+const uiImg = {};           // nút menu, ô vàng, ô kim cương, hình gợi ý lắc, nút "+" ô vật phẩm (mục "assets.ui")
+const menuIconImg = {};     // icon trong menu theo id dòng menu (mục "assets.menuIcons")
+const giftImg = {};         // ảnh quà theo id quà (mục "assets.gifts")
+const itemImg = {};         // ảnh vật phẩm (khiên, chống trộm...) theo id (mục "assets.items")
+// Nút ở 2 cột hai bên màn hình, từ trên xuống (mục "sideButtons"):
+// { id, label, img, progress: { value, max, rewardImg } | null, countdownEnd: thời điểm hết giờ (ms) | null }
+const sideButtons = { left: [], right: [] };
+const SIDE_VISIBLE_DEFAULT = 6;         // số icon hiện trong mỗi hộp nếu config.json không ghi "sideButtons.visible"
+let sideVisible = SIDE_VISIBLE_DEFAULT; // số icon hiện trong mỗi hộp ("sideButtons.visible")
+// Vị trí cuộn của mỗi hộp, tính bằng số icon (0 = icon đầu tiên nằm trên cùng); pos chạy dần tới target,
+// drag = đang kéo bằng tay
+const sideScroll = { left: { pos: 0, target: 0, drag: false }, right: { pos: 0, target: 0, drag: false } };
+let goldFrameSlice = 0;     // bề rộng mỗi đầu khung số vàng trong file ảnh ("goldFrameSlice")
+let diamondFrameSlice = 0;  // như trên, cho khung số kim cương ("diamondFrameSlice")
+
+function loadImage(src) {
+  const img = new Image();
+  img.src = src;
+  ASSETS.push(img);
+  return img;
+}
+
+// Tạo ảnh cho mọi đường dẫn trong một mục của config.json; báo trong Console nếu thiếu ảnh bắt buộc
+function loadImageGroup(paths, groupName, requiredKeys, target) {
+  for (const [key, src] of Object.entries(paths || {})) target[key] = loadImage(src);
+  for (const key of requiredKeys) {
+    if (!target[key]) console.warn(`${CONFIG_FILE}: thiếu đường dẫn ảnh "assets.${groupName}.${key}"`);
+  }
+}
+
+async function loadConfig() {
+  try {
+    // "no-cache": luôn hỏi lại máy chủ để sửa config.json là có hiệu lực ngay
+    const res = await fetch(CONFIG_FILE, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const config = await res.json();
+    const assets = config.assets || {};
+    loadImageGroup(assets.ui, "ui", ["menuButton", "goldCoin", "goldFrame", "goldAdd", "diamondCoin", "diamondFrame", "diamondAdd",
+      "shakeHint", "itemAdd"], uiImg);
+    loadImageGroup(assets.menuIcons, "menuIcons", MENU_ITEMS.map((item) => item.id), menuIconImg);
+    loadImageGroup(assets.gifts, "gifts", GIFTS.map((g) => g.id), giftImg);
+    loadImageGroup(assets.items, "items", PLAYER_ITEMS, itemImg);
+    const visible = Math.floor(Number(config.sideButtons?.visible));
+    sideVisible = visible >= 1 ? visible : SIDE_VISIBLE_DEFAULT;
+    for (const side of ["left", "right"]) {
+      sideButtons[side] = (config.sideButtons?.[side] || []).map((b, i) => {
+        const where = `${CONFIG_FILE}: nút "sideButtons.${side}[${i}]"`;
+        if (!b.icon) console.warn(`${where} thiếu "icon"`);
+        if (b.progress && !b.progress.reward) console.warn(`${where} thiếu ảnh phần thưởng "progress.reward"`);
+        const button = {
+          id: String(b.id ?? `${side}${i}`), label: String(b.label ?? ""), img: b.icon ? loadImage(b.icon) : null,
+          progress: null, countdownEnd: null,
+        };
+        applySideState(button, b, where);
+        return button;
+      });
+    }
+    goldFrameSlice = Number(config.goldFrameSlice) || 0;
+    diamondFrameSlice = Number(config.diamondFrameSlice) || 0;
+    setPlayer(config.player); // thông số người chơi (mục "player")
+  } catch (err) {
+    // Mở thẳng file index.html (file://) thì trình duyệt không cho đọc config.json: cần chạy qua máy chủ web
+    console.error(`Không đọc được ${CONFIG_FILE}, game chạy không có ảnh:`, err);
+  }
+  configLoaded = true;
+}
+
+// Kiểu hiển thị của nút cột bên, đọc từ config.json hoặc setSideButton:
+//   (không có gì)                         → chỉ có icon
+//   progress: { value, max, reward }      → icon + thanh tiến độ value/max + ảnh phần thưởng ở cuối thanh
+//   countdown: số giây còn lại            → icon + đồng hồ đếm ngược
+//   countdown: "2026-12-10T20:00:00+07:00" (thời điểm kết thúc) → như trên
+// Có cả hai thì hiện thanh tiến độ. Ghi null để bỏ.
+function applySideState(button, info, where) {
+  if (info.progress !== undefined) {
+    const p = info.progress;
+    if (!p) {
+      button.progress = null;
+    } else {
+      // chỉ đổi những mục có trong p, ví dụ { value: 4 } giữ nguyên max và ảnh phần thưởng
+      const old = button.progress || { value: 0, max: 1, rewardImg: null };
+      button.progress = {
+        value: p.value !== undefined ? Math.max(0, Number(p.value) || 0) : old.value,
+        max: p.max !== undefined ? Math.max(1, Number(p.max) || 1) : old.max,
+        rewardImg: p.reward !== undefined ? (p.reward ? loadImage(p.reward) : null) : old.rewardImg,
+      };
+    }
+  }
+  if (info.countdown !== undefined) {
+    const c = info.countdown;
+    if (c === null || c === "") {
+      button.countdownEnd = null;
+    } else if (typeof c === "number" || /^\s*\d+(\.\d+)?\s*$/.test(c)) {
+      button.countdownEnd = Date.now() + Math.max(0, Number(c)) * 1000; // số giây tính từ lúc nhận
+    } else {
+      const end = Date.parse(c);
+      if (Number.isNaN(end)) console.warn(`${where}: "countdown" không đọc được: ${c}`);
+      button.countdownEnd = Number.isNaN(end) ? null : end;
+    }
+  }
+}
+
+// Cập nhật kiểu hiển thị của một nút cột bên theo id, ví dụ (app/server gọi khi số liệu đổi):
+//   setSideButton("quests", { progress: { value: 4 } })
+//   setSideButton("spin", { countdown: 3600 })      // còn 1 giờ
+//   setSideButton("event", { countdown: null })     // bỏ đồng hồ
+function setSideButton(id, info) {
+  const button = [...sideButtons.left, ...sideButtons.right].find((b) => b.id === String(id));
+  if (!button) {
+    console.warn(`setSideButton: không có nút "${id}"`);
+    return;
+  }
+  applySideState(button, info || {}, `setSideButton("${id}")`);
+}
+
+// Phần ảnh đã tải xong (0 → 1), cho thanh loading
+function assetProgress() {
+  if (!configLoaded) return 0;
+  if (ASSETS.length === 0) return 1;
+  return ASSETS.filter((img) => img.complete).length / ASSETS.length;
+}
+
+// ---------------------------------------------------------------------------
 // Gợi ý: bàn tay cầm điện thoại đang lắc
-// Hình lấy từ emoji "Selfie" của bộ Microsoft Fluent UI Emoji (giấy phép MIT),
+// Hình mặc định lấy từ emoji "Selfie" của bộ Microsoft Fluent UI Emoji (giấy phép MIT),
 // đã cắt gọn còn bàn tay + điện thoại — xem assets/hand-phone.svg và assets/LICENSE-fluentui-emoji.txt
 // ---------------------------------------------------------------------------
-const handPhoneImg = new Image();
-handPhoneImg.src = "assets/hand-phone.svg";
-
-// Các ảnh màn hình loading phải chờ tải xong (ảnh lỗi cũng tính là xong để game không bị kẹt)
-const ASSETS = [handPhoneImg];
-const HAND_RATIO = 11.6 / 16.8; // tỉ lệ rộng / cao của hình (theo viewBox của SVG)
+// Tỉ lệ rộng / cao của hình, lấy theo kích thước ảnh
+function handRatio() {
+  const img = uiImg.shakeHint;
+  return img && img.naturalWidth ? img.naturalWidth / img.naturalHeight : 11.6 / 16.8;
+}
 
 // Vẽ sẵn SVG ra một canvas phụ đúng kích thước màn hình, để không phải vẽ lại SVG mỗi khung hình
 let handSprite = null;
 function getHandSprite(w, h) {
-  if (!handPhoneImg.complete || handPhoneImg.naturalWidth === 0) return null; // chưa tải xong
-  const dpr = window.devicePixelRatio || 1;
-  const pw = Math.round(w * dpr);
-  const ph = Math.round(h * dpr);
+  const img = uiImg.shakeHint;
+  if (!img || !img.complete || !img.naturalWidth) return null; // chưa tải xong hoặc lỗi
+  const pw = Math.round(w * pixelRatio);
+  const ph = Math.round(h * pixelRatio);
   if (!handSprite || handSprite.width !== pw || handSprite.height !== ph) {
     handSprite = document.createElement("canvas");
     handSprite.width = pw;
     handSprite.height = ph;
-    handSprite.getContext("2d").drawImage(handPhoneImg, 0, 0, pw, ph);
+    handSprite.getContext("2d").drawImage(img, 0, 0, pw, ph);
   }
   return handSprite;
 }
 
 function drawShakeHint(alpha) {
   const { cx, cy } = layout;
-  const H = Math.min(height * 0.36, (width * 0.6) / HAND_RATIO); // chiều cao hình (px)
-  const W = H * HAND_RATIO;
+  const ratio = handRatio();
+  const H = Math.min(height * 0.36, (width * 0.6) / ratio); // chiều cao hình (px)
+  const W = H * ratio;
   const left = cx - W / 2;
   const top = cy - H * 0.55;
   const phoneX = left + W * 0.51; // tâm điện thoại trong hình
@@ -579,12 +766,12 @@ function drawShakeHint(alpha) {
 
   // Làm tối nền và thêm quầng sáng sau bàn tay để gợi ý nổi bật
   ctx.fillStyle = "rgba(15, 10, 40, 0.65)";
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
   const glow = ctx.createRadialGradient(phoneX, phoneY, 0, phoneX, phoneY, H * 0.75);
   glow.addColorStop(0, "rgba(255, 255, 255, 0.22)");
   glow.addColorStop(1, "rgba(255, 255, 255, 0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
 
   // Các vệt chuyển động hai bên điện thoại
   ctx.globalAlpha = alpha * burst;
@@ -743,9 +930,9 @@ canvas.addEventListener("pointerdown", (e) => {
   if (pageDrag || (state !== "home" && state !== "shake")) return;
   pageDrag = {
     id: e.pointerId,
-    startX: e.clientX,
-    startY: e.clientY,
-    samples: [{ y: e.clientY, t: e.timeStamp }], // vị trí ngón tay gần đây, để tính tốc độ vuốt
+    startX: gameX(e),
+    startY: gameY(e),
+    samples: [{ y: gameY(e), t: e.timeStamp }], // vị trí ngón tay gần đây, để tính tốc độ vuốt
     startSlide: pageSlide, // chạm vào lúc đang trượt dở thì giữ lại được, kéo tiếp từ đó
     from: pageTarget,
     // Màn lắc trứng: chờ xem có phải vuốt xuống không đã (khi thử trên PC, vuốt kiểu khác vẫn là lắc)
@@ -758,8 +945,8 @@ window.addEventListener("pointermove", (e) => {
   const d = pageDrag;
   if (!d || e.pointerId !== d.id) return;
   if (d.pending) {
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
+    const dx = gameX(e) - d.startX;
+    const dy = gameY(e) - d.startY;
     if (Math.hypot(dx, dy) < PAGE_DRAG_START) return;
     if (dy <= Math.abs(dx) || state !== "shake") {
       pageDrag = null; // không phải vuốt xuống → không chuyển màn
@@ -768,9 +955,9 @@ window.addEventListener("pointermove", (e) => {
     d.pending = false;
     state = "home"; // bắt đầu kéo màn lắc trứng xuống
   }
-  d.samples.push({ y: e.clientY, t: e.timeStamp });
+  d.samples.push({ y: gameY(e), t: e.timeStamp });
   while (d.samples.length > 2 && e.timeStamp - d.samples[0].t > 100) d.samples.shift(); // giữ ~0.1 giây gần nhất
-  pageSlide = clamp(d.startSlide + (d.startY - e.clientY) / height, 0, 1); // bám theo ngón tay
+  pageSlide = clamp(d.startSlide + (d.startY - gameY(e)) / height, 0, 1); // bám theo ngón tay
 });
 
 // Tốc độ ngón tay lúc thả (px/ms, dương = đi xuống). Dừng tay một lúc rồi mới thả thì coi như không có đà.
@@ -824,14 +1011,14 @@ canvas.addEventListener("touchend", (e) => {
 let pointer = null;
 
 canvas.addEventListener("pointerdown", (e) => {
-  pointer = { x: e.clientX, y: e.clientY };
+  pointer = { x: gameX(e), y: gameY(e) };
   addShake(TAP_POWER);
 });
 
 canvas.addEventListener("pointermove", (e) => {
   if (!pointer) return;
-  const dist = Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y);
-  pointer = { x: e.clientX, y: e.clientY };
+  const dist = Math.hypot(gameX(e) - pointer.x, gameY(e) - pointer.y);
+  pointer = { x: gameX(e), y: gameY(e) };
   if (pageDrag) return; // có thể là vuốt xuống để về home → chưa tính là lắc
   addShake(Math.min((dist / Math.min(width, height)) * SWIPE_POWER, 0.03));
 });
@@ -844,9 +1031,10 @@ window.addEventListener("pointercancel", () => (pointer = null));
 document.addEventListener("click", requestMotionPermission);
 
 canvas.addEventListener("click", (e) => {
+  if (uiGesture || menuOpen) return; // chạm vào giao diện (nút menu, menu...) không tính là bấm "Nhận"
   if (state === "open" && button) {
     const { x, y, w, h } = button;
-    if (e.clientX >= x && e.clientX <= x + w && e.clientY >= y && e.clientY <= y + h) {
+    if (gameX(e) >= x && gameX(e) <= x + w && gameY(e) >= y && gameY(e) <= y + h) {
       claimGift();
     }
   }
@@ -868,7 +1056,7 @@ function renderLoading(alpha) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = bgGradient;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
 
   for (let i = 0; i < 3; i++) {
     const x = cx + (i - 1) * gap;
@@ -904,7 +1092,7 @@ function renderShake() {
 
   drawShadow(cx + dx);
   drawEgg(cx + dx, cy, angle);
-  drawProgressBar(progress, layout.bottomY, Math.min(width * 0.7, 360), Math.max(12, 2.6 * layout.u));
+  drawProgressBar(progress, layout.bottomY, Math.min(width * 0.7, 360, centerMaxWidth()), Math.max(12, 2.6 * layout.u));
 }
 
 function renderOpen() {
@@ -920,7 +1108,7 @@ function renderOpen() {
   ctx.rotate(time * 0.4);
   ctx.globalAlpha = appear * 0.25;
   ctx.fillStyle = color;
-  const R = Math.hypot(width, height);
+  const R = Math.hypot(view.w, height); // phủ tới mép màn hình thật (cả hai bên khung game trên màn hình lớn)
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6;
     ctx.beginPath();
@@ -937,7 +1125,7 @@ function renderOpen() {
   glow.addColorStop(1, color + "00");
   ctx.globalAlpha = appear * 0.6;
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
   ctx.globalAlpha = 1;
 
   // Món quà bật ra
@@ -946,11 +1134,8 @@ function renderOpen() {
     ctx.save();
     ctx.translate(cx, gy);
     ctx.scale(s, s);
-    ctx.font = `${eggH * 0.5}px ${EMOJI_FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(gift.icon, 0, 0);
+    const size = eggH * 0.6;
+    drawImageContain(giftImg[gift.id], -size / 2, -size / 2, size, size);
     ctx.restore();
   }
 
@@ -961,7 +1146,9 @@ function renderOpen() {
   const textAlpha = clamp((t - 0.5) / 0.3, 0, 1);
   if (textAlpha > 0) {
     ctx.globalAlpha = textAlpha;
-    drawText("Chúc mừng!", cx, layout.topY, 8 * u, "#ffffff", "800");
+    // Nằm dưới hàng ô vật phẩm ở trên cùng để không bị che
+    const titleY = Math.max(layout.topY, (hud.bottom || 0) + 4 * u + 14);
+    drawText("Chúc mừng!", cx, titleY, 8 * u, "#ffffff", "800");
     const nameY = cy + eggH * 0.32;
     drawText(gift.name, cx, nameY, 7 * u, "#ffffff", "800");
     drawPill(RARITY[gift.rarity].label, cx, nameY + 9 * u, color);
@@ -982,7 +1169,7 @@ function renderOpen() {
   const flash = 1 - t / 0.3;
   if (flash > 0) {
     ctx.fillStyle = `rgba(255, 255, 255, ${flash * 0.85})`;
-    ctx.fillRect(0, 0, width, height);
+    fillScreen();
   }
 }
 
@@ -991,6 +1178,8 @@ function renderOpen() {
 // ---------------------------------------------------------------------------
 const STORAGE_GIFTS = "lac-trung:gifts";
 const STORAGE_SETTINGS = "lac-trung:settings";
+const STORAGE_GOLD = "lac-trung:gold";
+const STORAGE_DIAMOND = "lac-trung:diamond";
 
 function loadJSON(key, fallback) {
   try {
@@ -1010,59 +1199,1119 @@ const giftCounts = loadJSON(STORAGE_GIFTS, {});                    // { id quà:
 const settings = { vibrate: true, ...loadJSON(STORAGE_SETTINGS, {}) };
 
 // ---------------------------------------------------------------------------
-// Menu trượt bên trái, 1 cấp (giao diện nằm trong index.html + style.css)
+// Giao diện vẽ trong canvas: ô số vàng + nút menu + hàng ô vật phẩm (phía trên) và menu trượt bên phải (1 cấp)
 // ---------------------------------------------------------------------------
-const menuButton = document.getElementById("menu-button");
-const sideMenu = document.getElementById("side-menu");
-const giftTotalEl = document.getElementById("gift-total");
-const vibrateToggle = document.getElementById("vibrate-toggle");
+const GOLD_FONT = `900 18px ${TEXT_FONT}`;
+const ITEM_FONT_SIZE = 12; // cỡ chữ nhãn số lượng ô vật phẩm; chữ dài quá chỗ thì tự nhỏ lại (tối thiểu 8px)
+// Hai cột nút hai bên màn hình (danh sách nút: "sideButtons" trong config.json).
+// Mỗi cột nằm trong một hộp, hiện tối đa "sideButtons.visible" icon (mặc định 6); nhiều hơn thì có mũi tên
+// ở 2 đầu hộp và kéo lên / xuống (hoặc bấm mũi tên, lăn chuột) để xem các icon còn lại
+const SIDE_COL_W = 52;      // bề ngang phần vẽ mỗi nút (px)
+const SIDE_BOX_W = 58;      // bề ngang hộp (px)
+const SIDE_BOX_PAD = 4;     // khoảng đệm trên / dưới trong hộp (px)
+const SIDE_BOX_BG = "rgba(24, 10, 60, 0.22)"; // nền hộp: tím đậm, trong suốt nhiều, không viền; 2 đầu bo tròn hẳn
+const SIDE_ARROW_H = 14;    // chỗ cho mũi tên ở mỗi đầu hộp (chỉ có khi còn icon bị ẩn)
+const SIDE_CIRCLE_MIN = 28; // màn hình thấp quá: bớt số icon hiện để nền tròn không nhỏ hơn chừng này (px)
+const SIDE_DRAG_START = 8;  // kéo quá chừng này px theo chiều dọc mới tính là cuộn hộp (chưa tới thì là bấm nút)
+const SIDE_GAP = 4;         // khoảng cách giữa 2 nút trong cột (px)
+const SIDE_CIRCLE_MAX = 42; // đường kính tối đa của nền tròn mỗi nút (px); màn hình thấp thì nút nhỏ lại
+// Ảnh to hơn nền tròn (1.15 lần đường kính) và đặt lệch lên: đáy ảnh nằm trong nền tròn,
+// phần trên thò ra ngoài nền tròn
+const SIDE_ICON_RATIO = 1.15;
+const SIDE_ICON_SINK = 0.75; // đáy ảnh nằm dưới tâm nền tròn chừng này lần bán kính
+// Chiều cao phần vẽ của mỗi nút (từ đỉnh ảnh tới đáy nền tròn), tính theo số lần đường kính nền tròn
+const SIDE_CONTENT_RATIO = SIDE_ICON_RATIO + (1 - SIDE_ICON_SINK) / 2;
+const SIDE_PLATE_TOP = "#c4b5fd";    // màu nền tròn ở trên
+const SIDE_PLATE_BOTTOM = "#7c3aed"; // màu nền tròn ở dưới
+// Thanh tiến độ và nhãn đếm ngược đè lên phần dưới nền tròn + icon, không chiếm thêm chỗ:
+// nút có thanh / nhãn vẫn cao bằng nút thường. Kích thước tính cho nền tròn to nhất, nút nhỏ lại thì co theo
+const SIDE_OVERLAY_LIFT = 5; // đường giữa của thanh / nhãn nằm trên đáy nền tròn chừng này px
+// Kiểu "thanh tiến độ + phần thưởng" (mục "progress" của nút): ảnh phần thưởng đè lên cuối thanh
+const SIDE_BAR_H = 8;        // chiều cao thanh (px)
+const SIDE_BAR_W_RATIO = 0.9; // bề dài thanh = 0.9 lần đường kính nền tròn
+const SIDE_REWARD_SIZE = 20; // kích thước ảnh phần thưởng (px)
+// Kiểu "đếm ngược" (mục "countdown" của nút): nhãn thời gian
+const SIDE_TIMER_H = 14;         // chiều cao nhãn (px)
+const SIDE_TIMER_FONT_SIZE = 10; // cỡ chữ (px); chữ dài quá bề ngang cột thì tự nhỏ lại
+const SIDE_TIMER_BG = "rgba(46, 16, 101, 0.92)"; // nền nhãn (tím đậm), chữ trắng
+const ITEM_BONUS_FONT_SIZE = 9;     // cỡ chữ nhãn "+phần vượt giới hạn" (nhỏ hơn chữ số lượng)
+const ITEM_BONUS_H = 13;            // chiều cao nhãn "+phần vượt giới hạn" (px)
+const ITEM_BONUS_COLOR = "#f97316"; // màu nền nhãn "+phần vượt giới hạn" (chữ trắng); khác màu xanh của nút "+"
+const ITEM_SLOT_MAX = 96; // bề ngang tối đa dành cho mỗi ô vật phẩm (px)
+const ITEM_SLOT_MIN = 64; // màn hình rộng: mỗi ô cần ít nhất chừng này px thì mới đặt cùng hàng với nút menu
+const ITEM_PILL_H = 18;   // chiều cao nhãn số lượng của ô vật phẩm (px)
+// Số vàng / số vật phẩm hiện gọn: dưới 1.000 hiện đủ, từ 1.000 trở lên rút gọn theo đơn vị, giữ tối đa 2 chữ số thập phân
+// 999 → 999 · 1,250 → 1.25K · 10,000 → 10K · 123,456 → 123.45K · 100,460,000 → 100.46M · 2,257,567,700 → 2.25B
+// Phần lẻ bị cắt bỏ chứ không làm tròn lên, để không bao giờ hiện nhiều hơn số thật (999,999 → 999.99K)
+const AMOUNT_UNITS = ["", "K", "M", "B", "T", "Q"]; // nghìn, triệu, tỷ, nghìn tỷ, triệu tỷ
+const amountNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+function formatAmount(amount) {
+  let unit = 0;
+  let unitSize = 1;
+  while (amount >= unitSize * 1000 && unit < AMOUNT_UNITS.length - 1) {
+    unit++;
+    unitSize *= 1000;
+  }
+  if (unit === 0) return String(amount);
+  const step = unitSize / 100; // tính bằng số nguyên để không sai số khi cắt phần lẻ
+  const shown = Math.floor(amount / step) / 100;
+  return amountNumberFormat.format(shown) + AMOUNT_UNITS[unit];
+}
+
+const MENU_MAX_WIDTH = 320;   // menu rộng 88% màn hình, tối đa chừng này px
+const MENU_TEXT = "#f5f3ff";
+const MENU_ACCENT = "#f97316";
+const MENU_SURFACE = "rgba(255, 255, 255, 0.07)";
+const MENU_SURFACE_PRESSED = "rgba(255, 255, 255, 0.14)";
+
+// Các dòng trong menu. Bấm "Quà của tôi"/"Thể lệ" hiện chỉ đóng menu (chưa gắn chức năng).
+// Icon của từng dòng khai báo trong config.json, mục "assets.menuIcons", theo id
+const MENU_ITEMS = [
+  { id: "gifts", label: "Quà của tôi", badge: true },
+  { id: "rules", label: "Thể lệ" },
+  // iPhone không hỗ trợ rung từ trang web nên ẩn mục này
+  { id: "vibrate", label: "Rung khi trứng nứt", toggle: true, hidden: !("vibrate" in navigator) },
+].filter((item) => !item.hidden);
+
+// Hàng ô vật phẩm ngay dưới nút menu, từ trái sang phải. Số lượng lấy từ "player.items" trong config.json,
+// giới hạn từ "player.itemLimits", ảnh từ "assets.items", theo id. Hiện dạng "số hiện có/giới hạn";
+// có nhiều hơn giới hạn thì hiện "giới hạn/giới hạn" kèm nhãn nhỏ "+phần vượt" (ví dụ có 50, giới hạn 20 → 20/20 +30)
+const PLAYER_ITEMS = [
+  "shield",    // số khiên
+  "antiTheft", // số chống trộm
+  "raid",      // số lượt đột kích
+  "steal",     // số lượt trộm
+];
+
+// Thông số người chơi, lấy từ mục "player" trong config.json (xem setPlayer bên dưới)
+const player = {
+  id: "",
+  username: "",
+  name: "",
+  level: null,   // null = không hiện nhãn level
+  avatar: null,  // ảnh đại diện (Image)
+  items: Object.fromEntries(PLAYER_ITEMS.map((id) => [id, 0])),         // số lượng từng vật phẩm
+  itemLimits: Object.fromEntries(PLAYER_ITEMS.map((id) => [id, null])), // giới hạn từng vật phẩm (null = không có)
+};
+let gold = 0;
+let goldText = "0";
+let diamond = 0;
+let diamondText = "0";
+let giftTotal = 0;        // số quà đã nhận, hiện trên mục "Quà của tôi"
 let menuOpen = false;
+let menuPos = 0;          // menu đang trượt tới đâu: 0 = đóng hẳn, 1 = mở hẳn
+let hudAlpha = 0;         // độ hiện của ô vàng + nút menu, hiện dần sau khi loading xong
+let vibrateKnob = settings.vibrate ? 1 : 0; // vị trí núm công tắc rung, chạy dần cho mượt
+let uiPress = null;       // ngón tay đang nhấn vào giao diện
+let uiGesture = false;    // lần chạm gần nhất là vào giao diện (không tính là chạm/vuốt cho game)
+const hud = {};           // vùng bấm của ô vàng + nút menu (tính lại mỗi khung hình)
+const menuRects = { items: [] }; // vùng bấm trong menu
 
 function setMenuOpen(open) {
   menuOpen = open;
-  document.body.classList.toggle("menu-open", open);
-  menuButton.setAttribute("aria-expanded", String(open));
-  sideMenu.inert = !open; // menu đóng thì không bấm/tab vào được
 }
 
-menuButton.addEventListener("click", () => setMenuOpen(true));
-document.getElementById("menu-close").addEventListener("click", () => setMenuOpen(false));
-document.getElementById("menu-backdrop").addEventListener("click", () => setMenuOpen(false));
+// Số vàng. Trong game chưa có cách kiếm vàng: số vàng lấy từ "player.gold" trong config.json mỗi lần mở game
+// (không có thì dùng số đã lưu trong trình duyệt); sau này app/server gọi setGold(số vàng) để cập nhật.
+// Thử nhanh trên PC: gõ setGold(2257567700) trong Console.
+function setGold(amount) {
+  gold = Math.max(0, Math.floor(Number(amount) || 0));
+  goldText = formatAmount(gold);
+  saveJSON(STORAGE_GOLD, gold);
+}
+
+// Số kim cương: giống hệt số vàng, lấy từ "player.diamond" trong config.json; app/server gọi setDiamond(số).
+function setDiamond(amount) {
+  diamond = Math.max(0, Math.floor(Number(amount) || 0));
+  diamondText = formatAmount(diamond);
+  saveJSON(STORAGE_DIAMOND, diamond);
+}
+
+// Cập nhật thông số người chơi; chỉ đổi những mục có trong `info`,
+// ví dụ setPlayer({ name: "An", level: 5 }), setPlayer({ items: { shield: 4 } }),
+// hoặc setPlayer({ itemLimits: { shield: 5 } }).
+// avatar là đường dẫn ảnh: file trong assets/ hoặc link ảnh trên mạng (https://...)
+// Sau này app/server có thể gọi hàm này để đưa thông tin người chơi thật vào game.
+function setPlayer(info) {
+  if (!info) return;
+  if (info.id !== undefined) player.id = String(info.id);
+  if (info.username !== undefined) player.username = String(info.username);
+  if (info.name !== undefined) player.name = String(info.name);
+  if (info.level !== undefined) {
+    // null hoặc "" = ẩn nhãn level (Number(null) là 0 nên phải xét riêng)
+    const level = info.level === null || info.level === "" ? NaN : Math.floor(Number(info.level));
+    player.level = Number.isFinite(level) ? level : null;
+  }
+  if (info.avatar !== undefined) player.avatar = info.avatar ? loadImage(info.avatar) : null;
+  if (info.gold !== undefined) setGold(info.gold); // có thì dùng thay cho số đã lưu trong trình duyệt
+  if (info.diamond !== undefined) setDiamond(info.diamond);
+  for (const id of PLAYER_ITEMS) {
+    const count = info.items?.[id];
+    if (count !== undefined) player.items[id] = Math.max(0, Math.floor(Number(count) || 0));
+    // Giới hạn: null hoặc "" = không có giới hạn, chỉ hiện số hiện có
+    const limit = info.itemLimits?.[id];
+    if (limit !== undefined) {
+      player.itemLimits[id] = limit === null || limit === "" ? null : Math.max(0, Math.floor(Number(limit) || 0));
+    }
+  }
+}
+
+// Tên hiện trong menu: không có tên thì dùng username
+function playerDisplayName() {
+  return player.name.trim() || player.username.trim() || "Người chơi";
+}
+
+function updateGiftTotal() {
+  giftTotal = Object.values(giftCounts).reduce((sum, n) => sum + n, 0);
+}
+
+setGold(loadJSON(STORAGE_GOLD, 0));
+setDiamond(loadJSON(STORAGE_DIAMOND, 0));
+updateGiftTotal();
+
+// ----- Vẽ ảnh -----
+// Vẽ sẵn ảnh ra canvas phụ đúng kích thước hiển thị (theo mật độ điểm ảnh của máy):
+// ảnh SVG luôn sắc nét và không phải vẽ lại SVG mỗi khung hình
+const spriteCache = new Map();
+function getSprite(img, w, h) {
+  if (!img || !img.complete || !img.naturalWidth) return null; // chưa có, chưa tải xong hoặc lỗi
+  const pw = Math.max(1, Math.round(w * pixelRatio));
+  const ph = Math.max(1, Math.round(h * pixelRatio));
+  const key = `${img.src}|${pw}x${ph}`;
+  let sprite = spriteCache.get(key);
+  if (!sprite) {
+    sprite = document.createElement("canvas");
+    sprite.width = pw;
+    sprite.height = ph;
+    sprite.getContext("2d").drawImage(img, 0, 0, pw, ph);
+    spriteCache.set(key, sprite);
+  }
+  return sprite;
+}
+
+// Vẽ ảnh vừa trong ô (x, y, w, h), giữ tỉ lệ, căn giữa
+function drawImageContain(img, x, y, w, h) {
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  const sprite = getSprite(img, dw, dh);
+  if (sprite) ctx.drawImage(sprite, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+// Vẽ khung cao h, kéo giãn ngang cho đủ rộng w, giữ nguyên 2 đầu (mỗi đầu rộng `slice` px trong ảnh).
+// Ghép 3 phần (đầu trái, giữa, đầu phải) thành một hình hoàn chỉnh rồi mới vẽ ra,
+// để bóng đổ chỉ tính một lần cho cả khung (không lộ đường nối giữa các phần).
+// Hình đã ghép được giữ lại theo kích thước (ô vàng và ô kim cương dùng 2 hình khác nhau).
+const stretchCache = new Map();
+function drawStretchFrame(img, slice, x, y, w, h) {
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const s = h / img.naturalHeight;
+  const fw = img.naturalWidth * s; // bề rộng ảnh khi chưa kéo giãn
+  const key = `${img.src}|${slice}|${w}x${h}@${pixelRatio}`;
+  let stretchSprite = stretchCache.get(key);
+  if (!stretchSprite) {
+    const src = getSprite(img, fw, h);
+    if (!src) return;
+    if (stretchCache.size >= 16) stretchCache.clear(); // số đổi liên tục thì không giữ mãi các khung cũ
+    stretchSprite = document.createElement("canvas");
+    stretchCache.set(key, stretchSprite);
+    stretchSprite.width = Math.max(1, Math.round(w * pixelRatio));
+    stretchSprite.height = src.height;
+    const c = stretchSprite.getContext("2d");
+    const W = stretchSprite.width;
+    const srcCap = (slice * s * src.width) / fw;
+    const dstCap = Math.min(srcCap, W / 2);
+    const srcMid = src.width - 2 * srcCap;
+    c.drawImage(src, 0, 0, srcCap, src.height, 0, 0, dstCap, src.height);
+    if (srcMid > 0 && W > 2 * dstCap) {
+      // phần giữa phủ lấn 1 điểm ảnh sang 2 bên để không lộ khe giữa các phần
+      c.drawImage(src, srcCap, 0, srcMid, src.height, dstCap - 1, 0, W - 2 * dstCap + 2, src.height);
+    }
+    c.drawImage(src, src.width - srcCap, 0, srcCap, src.height, W - dstCap, 0, dstCap, src.height);
+  }
+  ctx.drawImage(stretchSprite, x, y, w, h);
+}
+
+// Bóng đổ của canvas tính theo điểm ảnh thật nên phải nhân với mật độ điểm ảnh
+function setShadow(color, blur, offsetX, offsetY) {
+  ctx.shadowColor = color;
+  ctx.shadowBlur = blur * pixelRatio;
+  ctx.shadowOffsetX = offsetX * pixelRatio;
+  ctx.shadowOffsetY = offsetY * pixelRatio;
+}
+
+// Đang nhấn giữ nút này (để vẽ hiệu ứng lún xuống)
+function isPressed(target) {
+  return uiPress !== null && uiPress.target === target && uiPress.inside;
+}
+
+// Vẽ ảnh nút, thu nhỏ một chút khi đang nhấn
+function drawButtonImage(img, r, pressed, pressedScale) {
+  ctx.save();
+  if (pressed) {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    ctx.translate(cx, cy);
+    ctx.scale(pressedScale, pressedScale);
+    ctx.translate(-cx, -cy);
+  }
+  drawImageContain(img, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+// ----- Ô vàng + ô kim cương (trên bên trái), nút menu (trên bên phải), hàng ô vật phẩm -----
+
+// Một ô tiền tệ: khung kéo giãn theo độ dài số, đồng xu đè lên đầu trái, nút "+" ở góc trên bên phải
+function layoutCurrency(x, y, text) {
+  ctx.font = GOLD_FONT;
+  const w = Math.max(96, 38 + ctx.measureText(text).width + 24); // chừa chỗ cho đồng xu (38px) và nút "+" (24px)
+  return {
+    frame: { x, y, w, h: 34 },
+    coin: { x: x - 10, y: y + 17 - 23, w: 46, h: 46 },
+    add: { x: x + w + 9 - 24, y: y - 8, w: 24, h: 24 },
+  };
+}
+
+function layoutHud() {
+  hud.menu = { x: width - 14 - safe.right - 46, y: 14 + safe.top, w: 46, h: 46 };
+
+  // Ô vàng rồi tới ô kim cương, cùng một hàng, căn giữa theo chiều dọc với nút menu
+  const y = 20 + safe.top;
+  hud.gold = layoutCurrency(20 + safe.left, y, goldText);
+  hud.diamond = layoutCurrency(hud.gold.add.x + hud.gold.add.w + 20, y, diamondText); // 20 = khoảng cách + phần đồng xu thò ra
+  // Màn hình hẹp: 2 ô không đủ chỗ trước nút menu thì thu nhỏ cả cụm (tối đa còn 60%), giữ nguyên thiết kế
+  const ox = hud.gold.coin.x; // mép trái của cụm
+  const oy = y + 17;         // tâm theo chiều dọc của cụm
+  const naturalRight = hud.diamond.add.x + hud.diamond.add.w;
+  const limit = hud.menu.x - 10;
+  const k = naturalRight > limit ? Math.max(0.6, (limit - ox) / (naturalRight - ox)) : 1;
+  hud.currencyScale = { k, ox, oy };
+  // vùng bấm 2 nút "+" sau khi thu nhỏ
+  const scaled = (r) => ({ x: ox + (r.x - ox) * k, y: oy + (r.y - oy) * k, w: r.w * k, h: r.h * k });
+  hud.goldAdd = scaled(hud.gold.add);
+  hud.diamondAdd = scaled(hud.diamond.add);
+  hud.currencyRight = ox + (naturalRight - ox) * k;
+
+  // Hàng ô vật phẩm: căn giữa màn hình, các ô cách đều nhau
+  // (chia đều chỗ trống, mỗi ô chiếm tối đa ITEM_SLOT_MAX px để màn hình rộng không bị dàn quá thưa).
+  // - Màn hình rộng, khoảng giữa ô kim cương và nút menu đủ chỗ (mỗi ô ít nhất ITEM_SLOT_MIN px):
+  //   đặt cùng hàng với ô vàng, ô kim cương và nút menu, ngang tâm nút menu
+  // - Không đủ chỗ: đặt ở hàng riêng ngay dưới nút menu
+  // Mỗi ô: nút "+" ở góc trên bên phải, số lượng ở góc dưới bên phải
+  const size = 48;
+  const n = PLAYER_ITEMS.length;
+  const gapLeft = hud.currencyRight + 12;     // khoảng trống giữa ô kim cương (tính cả nút "+")...
+  const gapRight = hud.menu.x - 12;           // ...và nút menu
+  hud.itemsInTopRow = gapRight - gapLeft >= n * ITEM_SLOT_MIN;
+  let left, right, top;
+  if (hud.itemsInTopRow) {
+    left = gapLeft;
+    right = gapRight;
+    top = hud.menu.y + (hud.menu.h - size) / 2;
+  } else {
+    left = 14 + safe.left;
+    right = width - 14 - safe.right;
+    top = hud.menu.y + hud.menu.h + 14;
+  }
+  const slot = Math.min((right - left) / n, ITEM_SLOT_MAX);
+  // Căn giữa màn hình; nếu như vậy sẽ đè lên ô tiền tệ hoặc nút menu thì dịch vào trong khoảng trống
+  const startX = clamp(width / 2 - (slot * n) / 2, left, right - slot * n);
+  hud.items = PLAYER_ITEMS.map((id, i) => {
+    const ix = startX + slot * i + (slot - size) / 2;
+    const cx = ix + size / 2;
+    const cy = top + size / 2;
+    const corner = (size / 2) * 0.72; // điểm trên viền tròn ở góc 45°
+    return {
+      id,
+      circle: { x: ix, y: top, w: size, h: size },
+      add: { x: cx + corner - 10, y: cy - corner - 10, w: 20, h: 20 },
+      // nhãn số lượng bám mép phải ô, chỉ được dài sang trái tới mép phần chỗ của ô (không đè ô bên cạnh)
+      pillMaxW: size + 2 + (slot - size) / 2 - 3,
+    };
+  });
+  // mép dưới của giao diện phía trên (tính cả nhãn số lượng)
+  hud.bottom = Math.max(hud.menu.y + hud.menu.h, top + size + 4);
+
+  // Hai hộp nút hai bên màn hình, bắt đầu ngay dưới giao diện phía trên; mọi nút cao bằng nhau.
+  // Mỗi hộp hiện tối đa sideVisible icon, nhiều hơn thì có chỗ cho mũi tên ở 2 đầu hộp và cuộn được.
+  // Màn hình thấp: icon nhỏ lại; thấp quá (nền tròn nhỏ hơn SIDE_CIRCLE_MIN) thì hiện ít icon hơn.
+  // 2 hộp luôn cùng cỡ icon
+  const colTop = hud.bottom + 10;
+  const colH = height - safe.bottom - 10 - colTop;
+  const maxCell = SIDE_CIRCLE_MAX * SIDE_CONTENT_RATIO + SIDE_GAP;
+  const minCell = SIDE_CIRCLE_MIN * SIDE_CONTENT_RATIO + SIDE_GAP;
+  const chrome = (overflow) => 2 * SIDE_BOX_PAD + (overflow ? 2 * SIDE_ARROW_H : 0); // phần hộp ngoài các icon
+  const plan = {};
+  let cell = maxCell;
+  for (const side of ["left", "right"]) {
+    const n = sideButtons[side].length;
+    if (!n) continue;
+    let visible = Math.min(n, sideVisible);
+    while (visible > 1 && (colH - chrome(n > visible)) / visible < minCell) visible--;
+    plan[side] = { n, visible, overflow: n > visible };
+    cell = Math.min(cell, (colH - chrome(n > visible)) / visible);
+  }
+  cell = Math.max(cell, 16 * SIDE_CONTENT_RATIO + SIDE_GAP);
+  const circle = (cell - SIDE_GAP) / SIDE_CONTENT_RATIO;
+  hud.sideBoxes = [];
+  for (const side of ["left", "right"]) {
+    const p = plan[side];
+    if (!p) continue;
+    const arrowH = p.overflow ? SIDE_ARROW_H : 0;
+    const bx = side === "left" ? safe.left + 4 : width - safe.right - 4 - SIDE_BOX_W;
+    const port = { x: bx, y: colTop + SIDE_BOX_PAD + arrowH, w: SIDE_BOX_W, h: p.visible * cell }; // phần hiện icon
+    const maxScroll = p.n - p.visible;
+    // màn hình đổi cỡ làm số icon hiện thay đổi: đưa vị trí cuộn về trong giới hạn mới
+    sideScroll[side].target = clamp(sideScroll[side].target, 0, maxScroll);
+    hud.sideBoxes.push({
+      side, list: sideButtons[side], cx: bx + SIDE_BOX_W / 2, cell, circle, visible: p.visible, maxScroll, port,
+      box: { x: bx, y: colTop, w: SIDE_BOX_W, h: chrome(p.overflow) + port.h },
+      up: { x: bx, y: colTop, w: SIDE_BOX_W, h: port.y - colTop },                         // đầu trên (mũi tên lên)
+      down: { x: bx, y: port.y + port.h, w: SIDE_BOX_W, h: SIDE_BOX_PAD + arrowH },        // đầu dưới (mũi tên xuống)
+    });
+  }
+}
+
+// Ô của nút thứ i trong hộp, theo vị trí cuộn hiện tại (có thể nằm ngoài phần hiện của hộp)
+function sideButtonRect(b, i) {
+  return { x: b.box.x, y: b.port.y + (i - sideScroll[b.side].pos) * b.cell, w: SIDE_BOX_W, h: b.cell };
+}
+
+function sideBoxAt(x, y) {
+  return (hud.sideBoxes || []).find((b) => inRect(b.box, x, y)) || null;
+}
+
+// Cuộn hộp đi dir (-1 lên, 1 xuống) × step icon
+function scrollSideBox(side, dir, step) {
+  const b = (hud.sideBoxes || []).find((box) => box.side === side);
+  if (!b) return;
+  const sc = sideScroll[side];
+  sc.target = clamp(Math.round(sc.target) + dir * step, 0, b.maxScroll);
+}
+
+// Bấm mũi tên: cuộn gần một trang (giữ lại 1 icon đang thấy để không bị mất dấu)
+function sideScrollStep(side) {
+  const b = (hud.sideBoxes || []).find((box) => box.side === side);
+  return b ? Math.max(1, b.visible - 1) : 1;
+}
+
+// Đang kéo hộp: icon chạy theo ngón tay; kéo quá đầu / cuối thì chỉ nhích một chút (như bị kéo căng)
+function dragSideBox(drag, y, t) {
+  const b = (hud.sideBoxes || []).find((box) => box.side === drag.side);
+  if (!b) return;
+  let pos = drag.startPos - (y - drag.startY) / b.cell;
+  if (pos < 0) pos *= 0.35;
+  else if (pos > b.maxScroll) pos = b.maxScroll + (pos - b.maxScroll) * 0.35;
+  const sc = sideScroll[drag.side];
+  sc.pos = pos;
+  sc.target = pos;
+  drag.samples.push({ y, t });
+  while (drag.samples.length > 2 && t - drag.samples[0].t > 100) drag.samples.shift(); // giữ ~0.1 giây gần nhất
+}
+
+// Thả tay: trôi tiếp theo đà ngón tay rồi dừng đúng ở một icon (không để icon bị cắt dở ở mép hộp)
+function releaseSideBox(drag, t) {
+  const sc = sideScroll[drag.side];
+  sc.drag = false;
+  const b = (hud.sideBoxes || []).find((box) => box.side === drag.side);
+  if (!b) return;
+  // tốc độ ngón tay lúc thả (px/ms, dương = đi xuống); dừng tay một lúc rồi mới thả, hoặc bị huỷ (t = null) thì không có đà
+  const a = drag.samples[0];
+  const z = drag.samples[drag.samples.length - 1];
+  const vy = t !== null && a && t - z.t < 80 && z.t > a.t ? (z.y - a.y) / (z.t - a.t) : 0;
+  const fling = (-vy * 150) / b.cell; // đà trôi thêm (số icon)
+  sc.target = clamp(Math.round(sc.pos + fling), 0, b.maxScroll);
+}
+
+
+// Vẽ một ô tiền tệ (vàng hoặc kim cương), theo bố cục của layoutCurrency
+function drawCurrency(box, frameImg, frameSlice, coinImg, text, addImg, addTarget) {
+  const f = box.frame;
+  // Khung có bóng đổ nhẹ
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 5, 0, 3);
+  drawStretchFrame(frameImg, frameSlice, f.x, f.y, f.w, f.h);
+  ctx.restore();
+
+  // Số: chữ trắng viền nâu đậm, thêm một lớp viền lệch xuống dưới cho nổi
+  ctx.font = GOLD_FONT;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#5a3516";
+  ctx.lineWidth = 3;
+  const ty = f.y + f.h / 2 + 1;
+  ctx.strokeText(text, f.x + 38, ty + 1);
+  ctx.strokeText(text, f.x + 38, ty);
+  ctx.fillStyle = "#fff";
+  ctx.fillText(text, f.x + 38, ty);
+
+  // Đồng xu có bóng đổ nhẹ
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 5, 0, 3);
+  drawImageContain(coinImg, box.coin.x, box.coin.y, box.coin.w, box.coin.h);
+  ctx.restore();
+
+  drawButtonImage(addImg, box.add, isPressed(addTarget), 0.88);
+}
+
+function drawHud() {
+  if (hudAlpha <= 0) return;
+  layoutHud();
+  ctx.save();
+  ctx.globalAlpha = hudAlpha;
+
+  // Ô vàng + ô kim cương (thu nhỏ cả cụm nếu màn hình hẹp, xem layoutHud)
+  const { k, ox, oy } = hud.currencyScale;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(k, k);
+  ctx.translate(-ox, -oy);
+  drawCurrency(hud.gold, uiImg.goldFrame, goldFrameSlice, uiImg.goldCoin, goldText, uiImg.goldAdd, "gold-add");
+  drawCurrency(hud.diamond, uiImg.diamondFrame, diamondFrameSlice, uiImg.diamondCoin, diamondText,
+    uiImg.diamondAdd, "diamond-add");
+  ctx.restore();
+
+  drawButtonImage(uiImg.menuButton, hud.menu, isPressed("menu"), 0.92);
+  drawItems();
+  drawSideButtons();
+  ctx.restore();
+}
+
+// Bề ngang tối đa cho thanh tiến độ, nút "Nhận"... ở giữa màn hình: chừa chỗ cho 2 cột nút hai bên
+// (màn hình hẹp như 320px thì thanh/nút ngắn lại một chút để không đè lên các nút ở cột)
+function centerMaxWidth() {
+  const hasSide = sideButtons.left.length > 0 || sideButtons.right.length > 0;
+  if (!hasSide) return width;
+  return width - 2 * (Math.max(safe.left, safe.right) + 4 + SIDE_BOX_W + 6);
+}
+
+// Hai hộp nút hai bên: nền hộp, mũi tên ở 2 đầu (nếu còn icon bị ẩn), các nút trong phần hiện của hộp
+function drawSideButtons() {
+  for (const b of hud.sideBoxes || []) {
+    roundRect(b.box.x, b.box.y, b.box.w, b.box.h, b.box.w / 2); // bo bằng nửa bề ngang: 2 đầu tròn hẳn
+    ctx.fillStyle = SIDE_BOX_BG;
+    ctx.fill();
+
+    if (b.maxScroll > 0) {
+      // mũi tên phía còn icon bị ẩn: sáng và nhún nhẹ; phía đã hết: mờ
+      const pos = sideScroll[b.side].pos;
+      drawSideArrow(b.cx, b.up.y + b.up.h / 2 + 1, -1, pos > 0.05);
+      drawSideArrow(b.cx, b.down.y + b.down.h / 2 - 1, 1, pos < b.maxScroll - 0.05);
+    }
+
+    // Chỉ vẽ các nút trong phần hiện của hộp; chừa thêm 2px ở dưới cho ảnh phần thưởng của nút cuối thò xuống
+    // (2px = nửa khoảng cách giữa 2 nút, nên không lộ nút bị ẩn bên dưới)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(b.box.x - 4, b.port.y, b.box.w + 8, b.port.h + SIDE_GAP / 2);
+    ctx.clip();
+    b.list.forEach((button, i) => {
+      const r = sideButtonRect(b, i);
+      // bỏ qua nút nằm hẳn ngoài phần hiện (kể cả nút vừa chạm mép), để ảnh phần thưởng thò xuống của nó không lộ ra
+      if (r.y + r.h > b.port.y + 0.5 && r.y < b.port.y + b.port.h - 0.5) drawSideButton(button, r, b.cx, b.circle);
+    });
+    ctx.restore();
+  }
+}
+
+// Mũi tên nhỏ (dir -1 = lên, 1 = xuống) tâm ở (cx, cy)
+function drawSideArrow(cx, cy, dir, active) {
+  const bounce = active ? dir * 1.5 * (0.5 + 0.5 * Math.sin(performance.now() / 160)) : 0;
+  const y = cy + bounce;
+  ctx.save();
+  ctx.globalAlpha *= active ? 1 : 0.3;
+  setShadow("rgba(0, 0, 0, 0.35)", 3, 0, 1);
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#fff";
+  ctx.beginPath();
+  ctx.moveTo(cx - 7, y - dir * 3);
+  ctx.lineTo(cx, y + dir * 3);
+  ctx.lineTo(cx + 7, y - dir * 3);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Một nút: nền tròn màu tím nhạt viền trắng, ảnh to hơn nền và thò ra ngoài phía trên (không có chữ);
+// phần dưới có thể có thanh tiến độ + ảnh phần thưởng hoặc nhãn đếm ngược đè lên (xem applySideState); nhấn thì lún xuống
+function drawSideButton(button, r, cx, circle) {
+  ctx.save();
+  if (isPressed(`side:${button.id}`)) {
+    const cy = r.y + r.h / 2;
+    ctx.translate(cx, cy);
+    ctx.scale(0.9, 0.9);
+    ctx.translate(-cx, -cy);
+  }
+  const radius = circle / 2;
+  const icon = circle * SIDE_ICON_RATIO;
+  const iy = r.y + SIDE_GAP / 2;                   // đỉnh ảnh
+  const ccy = iy + icon - SIDE_ICON_SINK * radius; // tâm nền tròn
+
+  // Nền tròn: tím nhạt đậm dần xuống dưới, viền trắng, bóng đổ nhẹ
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 6, 0, 3);
+  const bg = ctx.createLinearGradient(0, ccy - radius, 0, ccy + radius);
+  bg.addColorStop(0, SIDE_PLATE_TOP);
+  bg.addColorStop(1, SIDE_PLATE_BOTTOM);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(cx, ccy, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.beginPath();
+  ctx.arc(cx, ccy, radius - 1, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 5, 0, 3);
+  drawImageContain(button.img, cx - icon / 2, iy, icon, icon);
+  ctx.restore();
+
+  const k = circle / SIDE_CIRCLE_MAX; // nút nhỏ lại thì thanh, nhãn cũng co theo
+  if (button.progress) drawSideProgress(button.progress, cx, ccy + radius, circle, k);
+  else if (button.countdownEnd !== null) drawSideCountdown(button.countdownEnd, cx, ccy + radius, k);
+  ctx.restore();
+}
+
+// Thanh tiến độ đè lên phần dưới nền tròn (đáy nền tròn ở y = plateBottom), ảnh phần thưởng đè lên cuối thanh.
+// Cả cụm thanh + ảnh căn giữa cột. Đủ tiến độ thì ảnh phần thưởng nhún nhẹ để báo có quà nhận
+function drawSideProgress(progress, cx, plateBottom, circle, k) {
+  const barW = circle * SIDE_BAR_W_RATIO;
+  const barH = SIDE_BAR_H * k;
+  const reward = SIDE_REWARD_SIZE * k;
+  const bx = cx - (barW + reward / 2) / 2;
+  const by = plateBottom - SIDE_OVERLAY_LIFT * k - barH / 2;
+  const value = Math.min(1, progress.value / progress.max);
+
+  // Rãnh: tím đậm, viền trắng mảnh
+  roundRect(bx, by, barW, barH, barH / 2);
+  ctx.fillStyle = SIDE_TIMER_BG;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.stroke();
+  // Phần đã đạt: vàng → cam như thanh tiến độ chính
+  if (value > 0) {
+    const g = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+    g.addColorStop(0, "#facc15");
+    g.addColorStop(1, "#f97316");
+    roundRect(bx + 1, by + 1, Math.max(barH - 2, (barW - 2) * value), barH - 2, (barH - 2) / 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+
+  if (!progress.rewardImg) return;
+  let size = reward;
+  if (value >= 1) size *= 1 + 0.12 * Math.max(0, Math.sin(performance.now() / 180));
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.4)", 4, 0, 2);
+  drawImageContain(progress.rewardImg, bx + barW - size / 2, by + barH / 2 - size / 2, size, size);
+  ctx.restore();
+}
+
+// Nhãn đếm ngược đè lên phần dưới nền tròn, cùng chỗ với thanh tiến độ; hết giờ thì đứng ở 00:00
+function drawSideCountdown(endTime, cx, plateBottom, k) {
+  const text = formatCountdown((endTime - Date.now()) / 1000);
+  const h = SIDE_TIMER_H * k;
+  const maxW = SIDE_COL_W - 2;
+  let fontSize = SIDE_TIMER_FONT_SIZE * k;
+  ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
+  while (fontSize > 7 && ctx.measureText(text).width + 8 * k > maxW) {
+    fontSize -= 0.5;
+    ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
+  }
+  const w = Math.min(maxW, ctx.measureText(text).width + 10 * k);
+  const y = plateBottom - SIDE_OVERLAY_LIFT * k - h / 2;
+
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.3)", 3, 0, 1);
+  roundRect(cx - w / 2, y, w, h, h / 2);
+  ctx.fillStyle = SIDE_TIMER_BG;
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, cx, y + h / 2 + 0.5);
+}
+
+// Thời gian còn lại → chữ ngắn gọn: "2d 05h" (từ 1 ngày) · "01:02:05" (từ 1 giờ) · "04:05" · hết giờ "00:00"
+function formatCountdown(seconds) {
+  const total = Math.max(0, Math.ceil(seconds));
+  const pad = (n) => String(n).padStart(2, "0");
+  const d = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  if (d > 0) return `${d}d ${pad(h)}h`;
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+  return `${pad(m)}:${pad(sec)}`;
+}
+
+// Hàng ô vật phẩm: ảnh vật phẩm (không khung), số lượng trong nhãn bo tròn đè lên góc dưới bên phải,
+// nút "+" ở góc trên bên phải
+function drawItems() {
+  for (const item of hud.items) {
+    const c = item.circle;
+    const icon = c.w - 4;
+    ctx.save();
+    setShadow("rgba(0, 0, 0, 0.3)", 5, 0, 3);
+    drawImageContain(itemImg[item.id], c.x + (c.w - icon) / 2, c.y + (c.h - icon) / 2, icon, icon);
+
+    // Số lượng "hiện có/giới hạn": nhãn bo tròn nền trắng, chữ tím đậm; mép phải nhãn trùng mép phải ô
+    // Có nhiều hơn giới hạn: nhãn chính hiện đầy (giới hạn/giới hạn), phần vượt hiện ở nhãn cam bên dưới
+    const limit = player.itemLimits[item.id];
+    const have = player.items[item.id];
+    const text = limit === null ? formatAmount(have) : `${formatAmount(Math.min(have, limit))}/${formatAmount(limit)}`;
+    let fontSize = ITEM_FONT_SIZE;
+    ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
+    let textW = ctx.measureText(text).width;
+    if (textW + 12 > item.pillMaxW) {
+      // chữ dài quá chỗ thì thu nhỏ chữ cho vừa
+      fontSize = Math.max(8, (fontSize * (item.pillMaxW - 12)) / textW);
+      ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
+      textW = ctx.measureText(text).width;
+    }
+    const font = ctx.font;
+    const pw = Math.max(ITEM_PILL_H, textW + 12);
+    const px = c.x + c.w + 2 - pw;
+    const py = c.y + c.h - ITEM_PILL_H + 4;
+    ctx.fillStyle = "#ffffff";
+    roundRect(px, py, pw, ITEM_PILL_H, ITEM_PILL_H / 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.font = font; // restore() ở trên đã trả font về như cũ
+    ctx.fillStyle = "#3b0764";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, px + pw / 2, py + ITEM_PILL_H / 2 + 0.5);
+
+    // Phần vượt giới hạn: nhãn nhỏ nền cam chữ trắng "+...", gắn vào góc trên bên phải nhãn số lượng
+    // (đè lên mép trên nhãn, thò ra bên phải một chút)
+    const bonus = limit === null ? 0 : have - limit;
+    if (bonus > 0) {
+      const bonusText = `+${formatAmount(bonus)}`;
+      ctx.font = `800 ${ITEM_BONUS_FONT_SIZE}px ${TEXT_FONT}`;
+      const bw = Math.max(ITEM_BONUS_H, ctx.measureText(bonusText).width + 8);
+      const bx = px + pw + 5 - bw;
+      const by = py - ITEM_BONUS_H / 2 - 3;
+      ctx.save();
+      setShadow("rgba(0, 0, 0, 0.25)", 3, 0, 1);
+      ctx.fillStyle = ITEM_BONUS_COLOR;
+      roundRect(bx, by, bw, ITEM_BONUS_H, ITEM_BONUS_H / 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#ffffff";
+      roundRect(bx, by, bw, ITEM_BONUS_H, ITEM_BONUS_H / 2);
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(bonusText, bx + bw / 2, by + ITEM_BONUS_H / 2 + 0.5);
+    }
+
+    drawButtonImage(uiImg.itemAdd, item.add, isPressed(`item-add:${item.id}`), 0.88);
+  }
+}
+
+// ----- Menu trượt bên phải (cùng phía với nút menu) -----
+function menuWidth() {
+  return Math.min(width * 0.88, MENU_MAX_WIDTH);
+}
+
+// Nền của menu (màu + góc bo + bóng đổ) vẽ sẵn một lần cho mỗi kích thước màn hình
+let menuBgSprite = null;
+let menuBgKey = "";
+const MENU_SHADOW_PAD = 60; // chừa chỗ cho bóng đổ ở mép trái của menu
+function getMenuBg(pw) {
+  const pad = MENU_SHADOW_PAD;
+  const key = `${pw}x${height}@${pixelRatio}`;
+  if (key !== menuBgKey) {
+    menuBgKey = key;
+    menuBgSprite = document.createElement("canvas");
+    menuBgSprite.width = Math.round((pw + pad) * pixelRatio);
+    menuBgSprite.height = Math.round(height * pixelRatio);
+    const c = menuBgSprite.getContext("2d");
+    c.scale(pixelRatio, pixelRatio);
+    // Tấm menu nằm sát mép phải, bo tròn 2 góc bên trái
+    const r = 26;
+    c.beginPath();
+    c.moveTo(pad + pw, 0);
+    c.lineTo(pad + r, 0);
+    c.arcTo(pad, 0, pad, r, r);
+    c.lineTo(pad, height - r);
+    c.arcTo(pad, height, pad + r, height, r);
+    c.lineTo(pad + pw, height);
+    c.closePath();
+    const bg = c.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, "#3b0f7a");
+    bg.addColorStop(1, "#1e1b4b");
+    c.fillStyle = bg;
+    c.shadowColor = "rgba(0, 0, 0, 0.45)";
+    c.shadowBlur = 40 * pixelRatio;
+    c.shadowOffsetX = -10 * pixelRatio; // bóng đổ sang trái
+    c.fill();
+  }
+  return { sprite: menuBgSprite, w: pw + pad };
+}
+
+// Cắt bớt cuối chữ và thêm "…" nếu dài quá bề rộng (dùng font đang đặt trong ctx)
+function fitText(text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  const chars = Array.from(text);
+  while (chars.length > 1 && ctx.measureText(chars.join("") + "…").width > maxW) chars.pop();
+  return chars.join("").trimEnd() + "…";
+}
+
+// Ảnh đại diện hình tròn, viền trắng: ảnh phủ kín hình tròn (ảnh không vuông thì cắt bớt 2 bên),
+// chưa có ảnh hoặc ảnh lỗi thì hiện chữ cái đầu của tên
+function drawAvatar(x, y, size) {
+  const r = size / 2;
+  const cx = x + r;
+  const cy = y + r;
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.35)", 10, 0, 3);
+  ctx.fillStyle = "#c4b5fd";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const img = player.avatar;
+  if (img && img.complete && img.naturalWidth) {
+    const s = Math.max(size / img.naturalWidth, size / img.naturalHeight);
+    const dw = img.naturalWidth * s;
+    const dh = img.naturalHeight * s;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(getSprite(img, dw, dh), cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.font = `800 ${Math.round(size * 0.42)}px ${TEXT_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#4c1d95";
+    ctx.fillText(Array.from(playerDisplayName())[0].toUpperCase(), cx, cy + 1);
+  }
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+// Ngắt dòng theo từ cho vừa bề rộng (dùng font đang đặt trong ctx)
+function wrapText(text, maxW) {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const test = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(test).width > maxW) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
+function drawMenu() {
+  if (menuPos <= 0.001) return;
+  const pw = menuWidth();
+  // trượt từ mép phải màn hình vào (màn hình lớn: mép phải màn hình thật, không phải mép khung game)
+  const px = view.x + view.w - pw + (1 - menuPos) * pw * 1.05;
+
+  // Nền tối phía sau menu
+  ctx.fillStyle = `rgba(10, 6, 30, ${0.55 * menuPos})`;
+  fillScreen();
+
+  const bg = getMenuBg(pw);
+  ctx.drawImage(bg.sprite, px - MENU_SHADOW_PAD, 0, bg.w, height);
+  menuRects.panel = { x: px, y: 0, w: pw, h: height };
+
+  // --- Đầu menu: ảnh đại diện, tên và level người chơi, nút đóng
+  const top = safe.top + 20;
+  const headH = 52; // = cỡ ảnh đại diện
+  const textX = px + 18 + headH + 12;
+  const closeX = px + pw - 14 - 34;
+  const textW = closeX - 10 - textX;
+  drawAvatar(px + 18, top, headH);
+
+  // Tên (dài quá thì cắt bớt, thêm "…"), nhãn level nằm ngay dưới tên
+  const hasLevel = player.level !== null;
+  const nameY = hasLevel ? top + 15 : top + headH / 2;
+  ctx.font = `800 17px ${TEXT_FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = MENU_TEXT;
+  ctx.fillText(fitText(playerDisplayName(), textW), textX, nameY);
+  if (hasLevel) {
+    ctx.font = `800 12px ${TEXT_FONT}`;
+    const levelText = fitText(`Lv. ${player.level}`, textW - 16);
+    const lw = ctx.measureText(levelText).width + 16;
+    const ly = top + 29;
+    ctx.fillStyle = MENU_ACCENT;
+    roundRect(textX, ly, lw, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.fillText(levelText, textX + lw / 2, ly + 10.5);
+  }
+
+  // Nút đóng ✕
+  const close = { x: closeX, y: top + (headH - 34) / 2, w: 34, h: 34 };
+  menuRects.close = close;
+  ctx.fillStyle = isPressed("close") ? MENU_SURFACE_PRESSED : MENU_SURFACE;
+  ctx.beginPath();
+  ctx.arc(close.x + 17, close.y + 17, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = MENU_TEXT;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(close.x + 12, close.y + 12);
+  ctx.lineTo(close.x + 22, close.y + 22);
+  ctx.moveTo(close.x + 22, close.y + 12);
+  ctx.lineTo(close.x + 12, close.y + 22);
+  ctx.stroke();
+
+  // Đường kẻ dưới đầu menu
+  const headBottom = top + headH + 16;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.fillRect(px, headBottom - 1, pw, 1);
+
+  // --- Các dòng menu
+  menuRects.items = [];
+  let y = headBottom + 16;
+  for (const item of MENU_ITEMS) {
+    const r = { id: item.id, x: px + 14, y, w: pw - 28, h: 56 };
+    menuRects.items.push(r);
+    y += r.h + 10;
+
+    ctx.fillStyle = isPressed(`item:${item.id}`) ? MENU_SURFACE_PRESSED : MENU_SURFACE;
+    roundRect(r.x, r.y, r.w, r.h, 16);
+    ctx.fill();
+
+    const cy = r.y + r.h / 2;
+    drawImageContain(menuIconImg[item.id], r.x + 17, cy - 13, 26, 26);
+
+    let labelRight = r.x + r.w - 16;
+    if (item.badge) {
+      // Số quà đã nhận: nhãn tròn màu cam
+      const text = String(giftTotal);
+      ctx.font = `800 13px ${TEXT_FONT}`;
+      const bw = Math.max(26, ctx.measureText(text).width + 16);
+      const bx = r.x + r.w - 16 - bw;
+      ctx.fillStyle = MENU_ACCENT;
+      roundRect(bx, cy - 10.5, bw, 21, 10.5);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.fillText(text, bx + bw / 2, cy + 0.5);
+      labelRight = bx - 8;
+    }
+    if (item.toggle) {
+      // Công tắc bật/tắt: nền xám → cam, núm trắng chạy sang phải
+      const sx = r.x + r.w - 16 - 46;
+      const sy = cy - 14;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+      roundRect(sx, sy, 46, 28, 14);
+      ctx.fill();
+      ctx.save();
+      ctx.globalAlpha *= vibrateKnob;
+      ctx.fillStyle = MENU_ACCENT;
+      roundRect(sx, sy, 46, 28, 14);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      setShadow("rgba(0, 0, 0, 0.3)", 6, 0, 2);
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(sx + 14 + 18 * vibrateKnob, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      labelRight = sx - 8;
+    }
+
+    // Tên mục: dài quá thì xuống dòng (tối đa 2 dòng)
+    ctx.font = `600 16px ${TEXT_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = MENU_TEXT;
+    const labelW = Math.max(10, labelRight - (r.x + 56));
+    const lines = wrapText(item.label, labelW).slice(0, 2);
+    lines.forEach((line, i) => ctx.fillText(line, r.x + 56, cy + (i - (lines.length - 1) / 2) * 19, labelW));
+  }
+}
+
+function drawUI() {
+  drawHud();
+  drawMenu();
+}
+
+// Giao diện chạy theo thời gian kể cả khi game tạm dừng (menu mở)
+function updateUI(dt) {
+  if (state !== "loading") hudAlpha = Math.min(1, hudAlpha + dt / 0.4);
+  const target = menuOpen ? 1 : 0;
+  menuPos += (target - menuPos) * (1 - Math.exp(-14 * dt)); // trượt nhanh rồi chậm dần, êm vào chỗ
+  if (Math.abs(target - menuPos) < 0.001) menuPos = target;
+  vibrateKnob += ((settings.vibrate ? 1 : 0) - vibrateKnob) * (1 - Math.exp(-20 * dt));
+  // Hộp nút hai bên: thả tay / bấm mũi tên thì trượt êm tới vị trí đích
+  for (const sc of Object.values(sideScroll)) {
+    if (sc.drag) continue;
+    sc.pos += (sc.target - sc.pos) * (1 - Math.exp(-14 * dt));
+    if (Math.abs(sc.target - sc.pos) < 0.001) sc.pos = sc.target;
+  }
+}
+
+// ----- Chạm vào giao diện -----
+function inRect(r, x, y, pad = 0) {
+  return !!r && x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+}
+
+// Chạm vào phần nào của giao diện (null = không phải giao diện → để game xử lý)
+function uiTarget(x, y) {
+  if (menuOpen) {
+    // Menu mở: mọi lần chạm đều thuộc về menu
+    if (!inRect(menuRects.panel, x, y)) return "backdrop";
+    if (inRect(menuRects.close, x, y, 6)) return "close";
+    for (const r of menuRects.items) if (inRect(r, x, y)) return `item:${r.id}`;
+    return "panel";
+  }
+  if (hudAlpha < 0.5) return null;
+  if (inRect(hud.menu, x, y)) return "menu";
+  // nút nhỏ nên nới vùng bấm cho dễ chạm
+  if (inRect(hud.goldAdd, x, y, 8)) return "gold-add";
+  if (inRect(hud.diamondAdd, x, y, 8)) return "diamond-add";
+  for (const item of hud.items || []) if (inRect(item.add, x, y, 6)) return `item-add:${item.id}`;
+  // Hộp nút hai bên: chạm vào đâu trong hộp cũng thuộc về hộp (để kéo cuộn được, không tính là lắc / vuốt chuyển màn)
+  const b = sideBoxAt(x, y);
+  if (b) {
+    if (b.maxScroll > 0 && y < b.port.y) return `side-up:${b.side}`;
+    if (b.maxScroll > 0 && y > b.port.y + b.port.h) return `side-down:${b.side}`;
+    const i = Math.floor((y - b.port.y) / b.cell + sideScroll[b.side].pos);
+    if (y >= b.port.y && y <= b.port.y + b.port.h && i >= 0 && i < b.list.length) return `side:${b.list[i].id}`;
+    return `side-box:${b.side}`;
+  }
+  return null;
+}
+
+function activateUI(target) {
+  if (target === "menu") setMenuOpen(true);
+  else if (target === "gold-add") { /* Nút "+": chưa gắn chức năng (ví dụ mở cửa hàng nạp vàng) */ }
+  else if (target === "diamond-add") { /* Nút "+" ô kim cương: chưa gắn chức năng */ }
+  else if (target.startsWith("item-add:")) { /* Nút "+" của ô vật phẩm: chưa gắn chức năng */ }
+  else if (target.startsWith("side:")) { /* Nút ở 2 cột hai bên (side:<id>): chưa gắn chức năng */ }
+  else if (target.startsWith("side-up:")) scrollSideBox(target.slice(8), -1, sideScrollStep(target.slice(8)));
+  else if (target.startsWith("side-down:")) scrollSideBox(target.slice(10), 1, sideScrollStep(target.slice(10)));
+  else if (target === "close" || target === "backdrop") setMenuOpen(false);
+  else if (target === "item:vibrate") {
+    settings.vibrate = !settings.vibrate;
+    saveJSON(STORAGE_SETTINGS, settings);
+  } else if (target.startsWith("item:")) setMenuOpen(false); // chưa gắn chức năng cho từng mục
+}
+
+// Bắt sự kiện ở pha capture của window: chạm vào giao diện thì chặn lại,
+// không cho tới các xử lý của game (vuốt chuyển màn, lắc thử bằng chạm...)
+window.addEventListener("pointerdown", (e) => {
+  uiGesture = false;
+  if (e.target !== canvas) return;
+  const target = uiTarget(gameX(e), gameY(e));
+  if (!target) return;
+  uiGesture = true;
+  uiPress = { id: e.pointerId, target, x: gameX(e), y: gameY(e), inside: true };
+  // Nhấn trong hộp nút hai bên có icon bị ẩn: kéo lên / xuống thì thành cuộn hộp
+  const box = !menuOpen && sideBoxAt(gameX(e), gameY(e));
+  if (box && box.maxScroll > 0) {
+    uiPress.sideDrag = { side: box.side, active: false, startY: gameY(e), startPos: sideScroll[box.side].pos, samples: [] };
+  }
+  e.stopPropagation();
+}, true);
+
+window.addEventListener("pointermove", (e) => {
+  if (uiPress && e.pointerId === uiPress.id) {
+    e.stopPropagation();
+    const drag = uiPress.sideDrag;
+    if (drag) {
+      const y = gameY(e);
+      if (!drag.active && Math.abs(y - drag.startY) > SIDE_DRAG_START) {
+        // bắt đầu cuộn: bỏ trạng thái nhấn nút, icon chạy theo ngón tay từ đây
+        drag.active = true;
+        drag.startY = y;
+        drag.startPos = sideScroll[drag.side].pos;
+        sideScroll[drag.side].drag = true;
+        uiPress.target = `side-scroll:${drag.side}`;
+      }
+      if (drag.active) {
+        dragSideBox(drag, y, e.timeStamp);
+        return;
+      }
+    }
+    uiPress.inside = uiTarget(gameX(e), gameY(e)) === uiPress.target;
+  } else if (e.pointerType === "mouse" && !e.buttons && e.target === canvas) {
+    // Chuột: hiện con trỏ bàn tay khi rê vào nút
+    const t = uiTarget(gameX(e), gameY(e));
+    canvas.style.cursor = t && t !== "panel" && t !== "backdrop" && !t.startsWith("side-box:") ? "pointer" : "";
+  }
+}, true);
+
+window.addEventListener("pointerup", (e) => {
+  if (!uiPress || e.pointerId !== uiPress.id) return;
+  const press = uiPress;
+  uiPress = null;
+  e.stopPropagation();
+  if (press.sideDrag?.active) {
+    releaseSideBox(press.sideDrag, e.timeStamp); // vừa cuộn hộp: không tính là bấm nút
+    return;
+  }
+  // Vuốt sang phải trên menu để đóng (đẩy menu về lại mép phải)
+  const dx = gameX(e) - press.x;
+  const dy = gameY(e) - press.y;
+  if (menuOpen && press.target !== "backdrop" && dx > 60 && Math.abs(dx) > Math.abs(dy)) {
+    setMenuOpen(false);
+    return;
+  }
+  // Thả tay trên đúng nút đã nhấn thì mới tính là bấm
+  if (uiTarget(gameX(e), gameY(e)) === press.target) activateUI(press.target);
+}, true);
+
+window.addEventListener("pointercancel", (e) => {
+  if (uiPress && e.pointerId === uiPress.id) {
+    if (uiPress.sideDrag?.active) releaseSideBox(uiPress.sideDrag, null); // dừng ở icon gần nhất, không trôi
+    uiPress = null;
+    e.stopPropagation();
+  }
+}, true);
+
+// PC: lăn chuột trên hộp nút hai bên để cuộn (mỗi nấc lăn 1 icon)
+let sideWheel = 0;
+canvas.addEventListener("wheel", (e) => {
+  const b = !menuOpen && hudAlpha >= 0.5 && sideBoxAt(gameX(e), gameY(e));
+  if (!b || b.maxScroll <= 0) return;
+  sideWheel += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; // deltaMode 1: tính theo dòng
+  while (Math.abs(sideWheel) >= 60) {
+    const dir = Math.sign(sideWheel);
+    scrollSideBox(b.side, dir, 1);
+    sideWheel -= dir * 60;
+  }
+}, { passive: true });
+
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menuOpen) setMenuOpen(false);
 });
-
-// Bấm một mục trong menu: hiện chỉ đóng menu (chưa gắn chức năng cho từng mục, xem data-action trong index.html)
-for (const item of sideMenu.querySelectorAll("[data-action]")) {
-  item.addEventListener("click", () => setMenuOpen(false));
-}
-
-// Vuốt sang trái trên menu để đóng
-let menuSwipe = null;
-sideMenu.addEventListener("pointerdown", (e) => (menuSwipe = { x: e.clientX, y: e.clientY }));
-sideMenu.addEventListener("pointercancel", () => (menuSwipe = null));
-sideMenu.addEventListener("pointerup", (e) => {
-  if (!menuSwipe) return;
-  const dx = e.clientX - menuSwipe.x;
-  const dy = e.clientY - menuSwipe.y;
-  menuSwipe = null;
-  if (dx < -60 && Math.abs(dx) > Math.abs(dy)) setMenuOpen(false);
-});
-
-// Số quà đã nhận, hiện trên mục "Quà của tôi"
-function updateGiftTotal() {
-  giftTotalEl.textContent = Object.values(giftCounts).reduce((sum, n) => sum + n, 0);
-}
-
-// "Rung khi trứng nứt": iPhone không hỗ trợ rung từ trang web nên ẩn mục này
-if (!("vibrate" in navigator)) document.getElementById("vibrate-row").hidden = true;
-vibrateToggle.checked = settings.vibrate;
-vibrateToggle.addEventListener("change", () => {
-  settings.vibrate = vibrateToggle.checked;
-  saveJSON(STORAGE_SETTINGS, settings);
-});
-
-updateGiftTotal();
 
 // ---------------------------------------------------------------------------
 // Game loop
@@ -1073,11 +2322,9 @@ function update(dt) {
 
   if (state === "loading") {
     // Thanh loading chạy đều, nhưng không vượt quá phần ảnh đã tải xong
-    const loaded = ASSETS.filter((img) => img.complete).length / ASSETS.length;
-    loadShown = Math.min(loaded, loadShown + dt / LOADING_MIN_TIME);
+    loadShown = Math.min(assetProgress(), loadShown + dt / LOADING_MIN_TIME);
     if (loadShown >= 1) {
-      state = "home";
-      document.body.classList.add("ready"); // hiện nút menu
+      state = "home"; // giao diện (ô vàng, nút menu) hiện dần, xem updateUI()
     }
   } else if (loadingAlpha > 0) {
     loadingAlpha = Math.max(0, loadingAlpha - dt / 0.4); // màn hình loading mờ dần trong 0.4 giây
@@ -1119,7 +2366,7 @@ function update(dt) {
 
 function render() {
   ctx.fillStyle = bgGradient;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
 
   if (state === "loading") {
     renderLoading(1);
@@ -1138,6 +2385,8 @@ function render() {
 
   // Tải xong: màn hình loading mờ dần, lộ ra màn home bên dưới
   if (loadingAlpha > 0) renderLoading(loadingAlpha);
+
+  drawUI(); // ô vàng, nút menu, menu trượt: vẽ trên cùng
 }
 
 // Màn lắc trứng như một tấm phủ trượt lên trên màn home:
@@ -1148,13 +2397,13 @@ function renderPages() {
   ctx.save();
   ctx.translate(0, -t * height * PAGE_PARALLAX);
   ctx.fillStyle = bgGradient;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
   renderHome();
   ctx.restore();
   if (t <= 0) return;
 
   ctx.fillStyle = `rgba(10, 6, 30, ${PAGE_DIM * t})`;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
 
   const top = (1 - t) * height;
   ctx.save();
@@ -1163,9 +2412,9 @@ function renderPages() {
   shadow.addColorStop(0, "rgba(0, 0, 0, 0)");
   shadow.addColorStop(1, "rgba(0, 0, 0, 0.3)");
   ctx.fillStyle = shadow;
-  ctx.fillRect(0, -40, width, 40);
+  ctx.fillRect(view.x - 1, -40, view.w + 2, 40);
   ctx.fillStyle = bgGradient;
-  ctx.fillRect(0, 0, width, height);
+  fillScreen();
   renderShake();
   drawParticles();
   if (hintAlpha > 0.01) drawShakeHint(hintAlpha); // gợi ý đang hiện thì mờ dần theo
@@ -1180,8 +2429,10 @@ function loop(now) {
   lastTime = now;
 
   if (!menuOpen) update(dt); // menu mở thì tạm dừng game
+  updateUI(dt);              // giao diện vẫn chạy (menu trượt, công tắc...)
   render();
   requestAnimationFrame(loop);
 }
 
+loadConfig();
 requestAnimationFrame(loop);

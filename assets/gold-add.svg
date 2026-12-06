@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Nút "+" của ô vàng (tự vẽ cho game này): ô vuông bo tròn góc màu xanh lá, dấu cộng trắng viền xanh đậm -->
+  <defs>
+    <clipPath id="faceClip">
+      <rect x="2.5" y="2.5" width="59" height="55" rx="15" />
+    </clipPath>
+  </defs>
+  <!-- Viền + phần đáy đậm để nút trông nổi lên -->
+  <rect x="0" y="0" width="64" height="64" rx="17" fill="#046d41" />
+  <rect x="0" y="0" width="64" height="60" rx="17" fill="#029357" />
+  <!-- Mặt nút: nửa trên sáng, nửa dưới đậm hơn (kiểu bóng) -->
+  <rect x="2.5" y="2.5" width="59" height="55" rx="15" fill="#2fd792" />
+  <g clip-path="url(#faceClip)">
+    <rect x="0" y="30" width="64" height="30" fill="#16bb77" />
+    <rect x="9" y="5" width="46" height="3" rx="1.5" fill="#fff" opacity="0.35" />
+  </g>
+  <!-- Dấu cộng: viền xanh đậm + ruột trắng -->
+  <g fill="#046d41">
+    <rect x="13" y="22.5" width="38" height="15" rx="7.5" />
+    <rect x="24.5" y="11" width="15" height="38" rx="7.5" />
+  </g>
+  <g fill="#fff">
+    <rect x="15.5" y="25" width="33" height="10" rx="5" />
+    <rect x="27" y="13.5" width="10" height="33" rx="5" />
+  </g>
+</svg>

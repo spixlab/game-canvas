@@ -1,0 +1,84 @@
+{
+  "player": {
+    "id": "100001",
+    "username": "nguoichoi01",
+    "name": "Người chơi",
+    "level": 1,
+    "avatar": "assets/avatar-default.svg",
+    "gold": 105000000,
+    "diamond": 1250,
+    "items": {
+      "shield": 25,
+      "antiTheft": 55,
+      "raid": 30,
+      "steal": 10
+    },
+    "itemLimits": {
+      "shield": 25,
+      "antiTheft": 25,
+      "raid": 25,
+      "steal": 25
+    }
+  },
+  "assets": {
+    "ui": {
+      "menuButton": "assets/menu-button.svg",
+      "goldCoin": "assets/gold-coin.svg",
+      "goldFrame": "assets/gold-frame.svg",
+      "goldAdd": "assets/gold-add.svg",
+      "diamondCoin": "assets/diamond-coin.svg",
+      "diamondFrame": "assets/gold-frame.svg",
+      "diamondAdd": "assets/gold-add.svg",
+      "shakeHint": "assets/hand-phone.svg",
+      "itemAdd": "assets/gold-add.svg"
+    },
+    "items": {
+      "shield": "assets/item-shield.svg",
+      "antiTheft": "assets/item-anti-theft.svg",
+      "raid": "assets/item-raid.svg",
+      "steal": "assets/item-steal.svg"
+    },
+    "menuIcons": {
+      "gifts": "assets/menu-gifts.svg",
+      "rules": "assets/menu-rules.svg",
+      "vibrate": "assets/menu-vibrate.svg"
+    },
+    "gifts": {
+      "candy": "assets/gift-candy.svg",
+      "balloon": "assets/gift-balloon.svg",
+      "teddy": "assets/gift-teddy.svg",
+      "mystery": "assets/gift-mystery.svg",
+      "star": "assets/gift-star.svg",
+      "diamond": "assets/gift-diamond.svg",
+      "crown": "assets/gift-crown.svg"
+    }
+  },
+  "sideButtons": {
+    "visible": 6,
+    "left": [
+      { "id": "event", "label": "Sự kiện", "icon": "assets/side-event.svg", "countdown": 190800 },
+      { "id": "quests", "label": "Nhiệm vụ", "icon": "assets/side-quests.svg",
+        "progress": { "value": 3, "max": 5, "reward": "assets/gift-mystery.svg" } },
+      { "id": "checkin", "label": "Điểm danh", "icon": "assets/side-checkin.svg",
+        "progress": { "value": 7, "max": 7, "reward": "assets/diamond-coin.svg" } },
+      { "id": "spin", "label": "Vòng quay", "icon": "assets/side-spin.svg", "countdown": 3725 },
+      { "id": "ranking", "label": "Xếp hạng", "icon": "assets/side-ranking.svg" },
+      { "id": "achievements", "label": "Thành tựu", "icon": "assets/side-achievements.svg" },
+      { "id": "mail", "label": "Hộp thư", "icon": "assets/side-mail.svg" },
+      { "id": "news", "label": "Thông báo", "icon": "assets/side-news.svg" }
+    ],
+    "right": [
+      { "id": "shop", "label": "Cửa hàng", "icon": "assets/side-shop.svg" },
+      { "id": "deals", "label": "Ưu đãi", "icon": "assets/side-deals.svg", "countdown": "2026-12-31T23:59:59+07:00" },
+      { "id": "vip", "label": "VIP", "icon": "assets/side-vip.svg",
+        "progress": { "value": 650, "max": 1000, "reward": "assets/gift-crown.svg" } },
+      { "id": "bag", "label": "Túi đồ", "icon": "assets/side-bag.svg" },
+      { "id": "friends", "label": "Bạn bè", "icon": "assets/side-friends.svg" },
+      { "id": "invite", "label": "Mời bạn", "icon": "assets/side-invite.svg" },
+      { "id": "chat", "label": "Trò chuyện", "icon": "assets/side-chat.svg" },
+      { "id": "clan", "label": "Bang hội", "icon": "assets/side-clan.svg" }
+    ]
+  },
+  "goldFrameSlice": 17,
+  "diamondFrameSlice": 17
+}

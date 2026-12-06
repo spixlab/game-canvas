@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- Ảnh đại diện mặc định (tự vẽ cho game này): hình người đơn giản trên nền tím nhạt.
+       Ảnh vuông, phủ kín khung: game tự cắt thành hình tròn -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ede9fe" />
+      <stop offset="1" stop-color="#c4b5fd" />
+    </linearGradient>
+    <linearGradient id="person" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b5cf6" />
+      <stop offset="1" stop-color="#6d28d9" />
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" fill="url(#bg)" />
+  <circle cx="48" cy="38" r="17" fill="url(#person)" />
+  <path d="M14 96 C14 73 29 61 48 61 C67 61 82 73 82 96 Z" fill="url(#person)" />
+</svg>

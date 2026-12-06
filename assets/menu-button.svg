@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Nút mở menu (tự vẽ cho game này): ô vuông bo góc màu cam, viền nâu, 3 thanh màu kem -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cc5f34" />
+      <stop offset="0.25" stop-color="#d95c2a" />
+      <stop offset="1" stop-color="#d0531f" />
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc8a6" />
+      <stop offset="1" stop-color="#f7dccd" />
+    </linearGradient>
+    <clipPath id="faceClip">
+      <rect x="3" y="3" width="58" height="55" rx="10" />
+    </clipPath>
+  </defs>
+  <!-- Viền nâu đậm, dày hơn ở mép dưới để nút trông nổi lên -->
+  <rect x="1" y="1" width="62" height="62" rx="12.5" fill="#7a2a10" />
+  <rect x="3" y="3" width="58" height="55" rx="10" fill="url(#face)" />
+  <!-- Dải sáng ở mép dưới -->
+  <g clip-path="url(#faceClip)">
+    <rect x="0" y="52.5" width="64" height="6" fill="#f07742" />
+  </g>
+  <!-- 3 thanh ngang: bóng đậm phía dưới + thanh màu kem -->
+  <g fill="#a8401a" opacity="0.55">
+    <rect x="15" y="15.5" width="34" height="8" rx="2" />
+    <rect x="15" y="28.5" width="34" height="8" rx="2" />
+    <rect x="15" y="41.5" width="34" height="8" rx="2" />
+  </g>
+  <g fill="url(#bar)">
+    <rect x="15" y="14" width="34" height="8" rx="2" />
+    <rect x="15" y="27" width="34" height="8" rx="2" />
+    <rect x="15" y="40" width="34" height="8" rx="2" />
+  </g>
+</svg>

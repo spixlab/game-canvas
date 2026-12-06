@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="34" viewBox="0 0 80 34">
+  <!-- Khung nâu của ô vàng (tự vẽ cho game này). Khung được kéo giãn theo chiều ngang,
+       chỉ giữ nguyên 17px mỗi đầu (xem goldFrameSlice trong config.json). -->
+  <defs>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cf9862" />
+      <stop offset="0.55" stop-color="#b27a45" />
+      <stop offset="1" stop-color="#976232" />
+    </linearGradient>
+    <clipPath id="inside">
+      <rect x="2" y="2" width="76" height="30" rx="15" />
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="78" height="32" rx="16" fill="url(#fill)" stroke="#5e3a1a" stroke-width="2" />
+  <g clip-path="url(#inside)">
+    <rect x="0" y="2" width="80" height="2" fill="#fff" opacity="0.28" />
+    <rect x="0" y="30" width="80" height="2" fill="#000" opacity="0.15" />
+  </g>
+</svg>
