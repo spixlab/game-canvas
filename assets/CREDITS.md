@@ -98,8 +98,8 @@ Hiện trong ô 44×44px, không có khung (số lượng nằm trong nhãn bo t
 
 ## Nút 2 cột hai bên (`sideButtons`)
 
-Mỗi nút là một nền tròn tím nhạt viền trắng (đường kính tối đa 42px, do code vẽ) và ảnh to hơn nền
-(khoảng 48×48px) đặt lệch lên, phần trên ảnh thò ra ngoài nền tròn. Không hiện tên nút.
+Mỗi nút là một nền tròn tím nhạt viền trắng (đường kính tối đa 46px, do code vẽ) và ảnh to hơn nền
+(khoảng 53×53px) đặt lệch lên, phần trên ảnh thò ra ngoài nền tròn. Không hiện tên nút.
 Ảnh thay thế nên vuông, phần dưới ảnh sẽ nằm trong nền tròn. Lấy nguyên bản (kiểu "Color") từ Microsoft Fluent UI Emoji,
 giấy phép MIT. Các chức năng hiện chỉ là tên mẫu, chưa gắn hành động.
 

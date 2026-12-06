@@ -1206,15 +1206,15 @@ const ITEM_FONT_SIZE = 12; // cỡ chữ nhãn số lượng ô vật phẩm; ch
 // Hai cột nút hai bên màn hình (danh sách nút: "sideButtons" trong config.json).
 // Mỗi cột nằm trong một hộp, hiện tối đa "sideButtons.visible" icon (mặc định 6); nhiều hơn thì có mũi tên
 // ở 2 đầu hộp và kéo lên / xuống (hoặc bấm mũi tên, lăn chuột) để xem các icon còn lại
-const SIDE_COL_W = 52;      // bề ngang phần vẽ mỗi nút (px)
-const SIDE_BOX_W = 58;      // bề ngang hộp (px)
+const SIDE_COL_W = 56;      // bề ngang phần vẽ mỗi nút (px)
+const SIDE_BOX_W = 62;      // bề ngang hộp (px)
 const SIDE_BOX_PAD = 4;     // khoảng đệm trên / dưới trong hộp (px)
 const SIDE_BOX_BG = "rgba(24, 10, 60, 0.22)"; // nền hộp: tím đậm, trong suốt nhiều, không viền; 2 đầu bo tròn hẳn
 const SIDE_ARROW_H = 14;    // chỗ cho mũi tên ở mỗi đầu hộp (chỉ có khi còn icon bị ẩn)
 const SIDE_CIRCLE_MIN = 28; // màn hình thấp quá: bớt số icon hiện để nền tròn không nhỏ hơn chừng này (px)
 const SIDE_DRAG_START = 8;  // kéo quá chừng này px theo chiều dọc mới tính là cuộn hộp (chưa tới thì là bấm nút)
 const SIDE_GAP = 4;         // khoảng cách giữa 2 nút trong cột (px)
-const SIDE_CIRCLE_MAX = 42; // đường kính tối đa của nền tròn mỗi nút (px); màn hình thấp thì nút nhỏ lại
+const SIDE_CIRCLE_MAX = 46; // đường kính tối đa của nền tròn mỗi nút (px); màn hình thấp thì nút nhỏ lại
 // Ảnh to hơn nền tròn (1.15 lần đường kính) và đặt lệch lên: đáy ảnh nằm trong nền tròn,
 // phần trên thò ra ngoài nền tròn
 const SIDE_ICON_RATIO = 1.15;
