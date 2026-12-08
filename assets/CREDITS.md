@@ -15,7 +15,7 @@ Toàn bộ giao diện được vẽ trong canvas. Đường dẫn của **mọi
                    "diamondCoin": "...", "diamondFrame": "...", "diamondAdd": "...", "shakeHint": "...", "itemAdd": "..." },
     "items":     { "shield": "...", "antiTheft": "...", "raid": "...", "steal": "..." },
     "menuIcons": { "gifts": "...", "rules": "...", "vibrate": "..." },
-    "gifts":     { "candy": "...", "balloon": "...", "teddy": "...", "mystery": "...", "star": "...", "diamond": "...", "crown": "..." }
+    "gifts":     { "candy": "...", "balloon": "...", "cookie": "...", ... (19 quà, xem bảng bên dưới) }
   },
   "sideButtons": {
     "visible": 6,
@@ -41,6 +41,14 @@ Toàn bộ giao diện được vẽ trong canvas. Đường dẫn của **mọi
 - `items`: ảnh trong từng ô vật phẩm, cùng tên khoá với `player.items`.
 - `menuIcons`: icon từng dòng menu (theo id dòng menu).
 - `gifts`: ảnh từng món quà, theo `id` quà trong danh sách `GIFTS` (`main.js`). Thêm quà mới thì thêm cả ảnh ở đây.
+  Tên, độ hiếm, tỉ lệ ra quà (`weight`) và phần thưởng của từng quà nằm trong `GIFTS` ở `main.js`:
+  số vàng (`gold`) và/hoặc vật phẩm (`item` + `count`, ví dụ quà "Khiên bảo vệ" cho +1 khiên và +400 vàng).
+  4 quà vật phẩm dùng lại ảnh của ô vật phẩm (`item-shield.svg`...).
+  Dưới tên quà chỉ hiện "+vàng" (quà vật phẩm không hiện thêm ảnh nhỏ của vật phẩm).
+  Nhận quà: quà vật phẩm thì chính ảnh món quà bay trước vào ô vật phẩm; rồi các đồng xu (ảnh `ui.goldCoin`)
+  bung ra từ chỗ "+vàng" và bay vào ô vàng (100 vàng → 8 xu, 50.000 vàng → 13 xu). Mỗi ô tăng dần
+  khi phần thưởng chạm tới. Màn quà ở lại tới khi phần thưởng cuối cùng chạm ô rồi mới sang quả trứng mới.
+  Số vàng / vật phẩm thật được lưu ngay khi bấm nhận.
 - `sideButtons`: 2 cột nút ở bên trái và bên phải màn hình, xếp từ trên xuống theo thứ tự trong danh sách.
   Mỗi cột nằm trong một hộp, hiện tối đa `visible` nút (mặc định 6). Nhiều hơn thì 2 đầu hộp có mũi tên lên / xuống
   và người chơi kéo hộp lên / xuống (hoặc bấm mũi tên, lăn chuột trên PC) để xem các nút còn lại.
@@ -166,11 +174,23 @@ Hiện trong ô 26×26px (icon menu) và khoảng 60% chiều cao quả trứng 
 | `menuIcons.vibrate` | `menu-vibrate.svg` | Vibration mode |
 | `gifts.candy` | `gift-candy.svg` | Candy |
 | `gifts.balloon` | `gift-balloon.svg` | Balloon |
+| `gifts.cookie` | `gift-cookie.svg` | Cookie |
+| `gifts.lollipop` | `gift-lollipop.svg` | Lollipop |
+| `gifts.donut` | `gift-donut.svg` | Doughnut |
 | `gifts.teddy` | `gift-teddy.svg` | Teddy bear |
+| `gifts.shield` | `item-shield.svg` (dùng chung ảnh ô vật phẩm) | Shield |
+| `gifts.antiTheft` | `item-anti-theft.svg` (dùng chung ảnh ô vật phẩm) | Locked |
+| `gifts.raid` | `item-raid.svg` (dùng chung ảnh ô vật phẩm) | Crossed swords |
+| `gifts.steal` | `item-steal.svg` (dùng chung ảnh ô vật phẩm) | Ninja |
 | `gifts.mystery` | `gift-mystery.svg` | Wrapped gift |
+| `gifts.clover` | `gift-clover.svg` | Four leaf clover |
 | `gifts.star` | `gift-star.svg` | Star |
+| `gifts.rainbow` | `gift-rainbow.svg` | Rainbow |
 | `gifts.diamond` | `gift-diamond.svg` | Gem stone |
+| `gifts.crystal` | `gift-crystal-ball.svg` | Crystal ball |
+| `gifts.unicorn` | `gift-unicorn.svg` | Unicorn |
 | `gifts.crown` | `gift-crown.svg` | Crown |
+| `gifts.moneybag` | `gift-money-bag.svg` | Money bag |
 
 Tất cả lấy nguyên bản (kiểu "Color") từ [Microsoft Fluent UI Emoji](https://github.com/microsoft/fluentui-emoji),
 giấy phép MIT: dùng thương mại được, chỉ cần giữ file `LICENSE-fluentui-emoji.txt` đi kèm.

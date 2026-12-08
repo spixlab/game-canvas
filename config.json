@@ -5,13 +5,13 @@
     "name": "Người chơi",
     "level": 1,
     "avatar": "assets/avatar-default.svg",
-    "gold": 105000000,
-    "diamond": 1250,
+    "gold": 0,
+    "diamond": 0,
     "items": {
-      "shield": 25,
-      "antiTheft": 55,
-      "raid": 30,
-      "steal": 10
+      "shield": 0,
+      "antiTheft": 0,
+      "raid": 0,
+      "steal": 0
     },
     "itemLimits": {
       "shield": 25,
@@ -46,11 +46,23 @@
     "gifts": {
       "candy": "assets/gift-candy.svg",
       "balloon": "assets/gift-balloon.svg",
+      "cookie": "assets/gift-cookie.svg",
+      "lollipop": "assets/gift-lollipop.svg",
+      "donut": "assets/gift-donut.svg",
       "teddy": "assets/gift-teddy.svg",
+      "shield": "assets/item-shield.svg",
+      "antiTheft": "assets/item-anti-theft.svg",
+      "raid": "assets/item-raid.svg",
+      "steal": "assets/item-steal.svg",
       "mystery": "assets/gift-mystery.svg",
+      "clover": "assets/gift-clover.svg",
       "star": "assets/gift-star.svg",
+      "rainbow": "assets/gift-rainbow.svg",
       "diamond": "assets/gift-diamond.svg",
-      "crown": "assets/gift-crown.svg"
+      "crystal": "assets/gift-crystal-ball.svg",
+      "unicorn": "assets/gift-unicorn.svg",
+      "crown": "assets/gift-crown.svg",
+      "moneybag": "assets/gift-money-bag.svg"
     }
   },
   "sideButtons": {

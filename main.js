@@ -15,16 +15,31 @@ const RARITY = {
   legendary: { label: "Huyền thoại", color: "#fbbf24" },
 };
 
-// weight càng lớn thì quà càng dễ ra; id dùng để lưu quà đã nhận (đừng đổi id của quà đã phát)
+// weight càng lớn thì quà càng dễ ra (tổng weight = 100 nên weight cũng chính là % ra quà).
+// Phần thưởng khi bấm "Nhận": gold = số vàng cộng vào ô vàng; item + count = cộng count vật phẩm item
+// (khiên, chống trộm, đột kích, trộm) vào hàng ô vật phẩm. Quà vật phẩm có thể kèm cả vàng (có cả item và gold).
+// id dùng để lưu quà đã nhận (đừng đổi id của quà đã phát).
 // Ảnh của từng quà khai báo trong config.json, mục "assets.gifts", theo id
 const GIFTS = [
-  { id: "candy",   name: "Kẹo ngọt",         rarity: "common",    weight: 30 },
-  { id: "balloon", name: "Bóng bay",         rarity: "common",    weight: 25 },
-  { id: "teddy",   name: "Gấu bông",         rarity: "common",    weight: 20 },
-  { id: "mystery", name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 12 },
-  { id: "star",    name: "Ngôi sao may mắn", rarity: "rare",      weight: 8 },
-  { id: "diamond", name: "Viên kim cương",   rarity: "epic",      weight: 4 },
-  { id: "crown",   name: "Vương miện vàng",  rarity: "legendary", weight: 1 },
+  { id: "candy",     name: "Kẹo ngọt",         rarity: "common",    weight: 11, gold: 100 },
+  { id: "balloon",   name: "Bóng bay",         rarity: "common",    weight: 10, gold: 150 },
+  { id: "cookie",    name: "Bánh quy",         rarity: "common",    weight: 9,  gold: 200 },
+  { id: "lollipop",  name: "Kẹo mút",          rarity: "common",    weight: 8,  gold: 250 },
+  { id: "donut",     name: "Bánh donut",       rarity: "common",    weight: 7,  gold: 300 },
+  { id: "teddy",     name: "Gấu bông",         rarity: "common",    weight: 5,  gold: 500 },
+  { id: "shield",    name: "Khiên bảo vệ",     rarity: "rare",      weight: 6,  gold: 400,   item: "shield",    count: 1 },
+  { id: "antiTheft", name: "Khoá chống trộm",  rarity: "rare",      weight: 5,  gold: 600,   item: "antiTheft", count: 1 },
+  { id: "raid",      name: "Lượt đột kích",    rarity: "rare",      weight: 5,  gold: 700,   item: "raid",      count: 1 },
+  { id: "steal",     name: "Lượt trộm",        rarity: "rare",      weight: 4,  gold: 800,   item: "steal",     count: 1 },
+  { id: "mystery",   name: "Hộp quà bí ẩn",    rarity: "rare",      weight: 6,  gold: 1000 },
+  { id: "clover",    name: "Cỏ bốn lá",        rarity: "rare",      weight: 5,  gold: 1500 },
+  { id: "star",      name: "Ngôi sao may mắn", rarity: "rare",      weight: 4,  gold: 2000 },
+  { id: "rainbow",   name: "Cầu vồng",         rarity: "rare",      weight: 3,  gold: 3000 },
+  { id: "diamond",   name: "Viên kim cương",   rarity: "epic",      weight: 4,  gold: 5000 },
+  { id: "crystal",   name: "Quả cầu pha lê",   rarity: "epic",      weight: 3,  gold: 8000 },
+  { id: "unicorn",   name: "Kỳ lân",           rarity: "epic",      weight: 2,  gold: 12000 },
+  { id: "crown",     name: "Vương miện vàng",  rarity: "legendary", weight: 2,  gold: 25000 },
+  { id: "moneybag",  name: "Túi vàng",         rarity: "legendary", weight: 1,  gold: 50000 },
 ];
 
 // Mỗi quả trứng mới chọn ngẫu nhiên một bộ màu
@@ -95,6 +110,7 @@ let progress = 0;         // 0 → 1, đầy thì trứng vỡ
 let crackStage = 0;
 let wobble = 0;           // độ rung của trứng, giảm dần theo thời gian
 let openT = 0;            // thời gian kể từ lúc trứng vỡ
+let claimedAt = null;     // openT lúc bấm nhận quà vàng: vẫn ở màn quà cho xu bay xong rồi mới sang trứng mới
 let gift = null;
 let particles = [];
 let button = null;        // vùng bấm của nút "Nhận"
@@ -514,26 +530,46 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Chữ căn giữa; dài quá khoảng trống giữa 2 hộp nút hai bên thì tự nhỏ lại cho vừa (không bị hộp che)
 function drawText(text, x, y, size, color, weight = "700") {
+  const maxW = Math.min(width * 0.9, centerMaxWidth());
   ctx.font = `${weight} ${size}px ${TEXT_FONT}`;
+  const w = ctx.measureText(text).width;
+  if (w > maxW) ctx.font = `${weight} ${size * (maxW / w)}px ${TEXT_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = color;
-  ctx.fillText(text, x, y, width * 0.9);
+  ctx.fillText(text, x, y);
 }
 
-function drawPill(text, x, y, color) {
-  const size = 4 * layout.u;
-  ctx.font = `700 ${size}px ${TEXT_FONT}`;
-  const pw = ctx.measureText(text).width + size * 1.6;
-  const ph = size * 1.9;
-  roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.fillStyle = "#1e1b4b";
-  ctx.textAlign = "center";
+// Phần thưởng vàng trên màn mở quà: đồng xu + "+số vàng" (chữ vàng viền nâu, cùng kiểu ô vàng ở trên).
+// Quà vật phẩm không hiện ảnh nhỏ ở đây: khi nhận, chính ảnh món quà bay vào ô vật phẩm (xem renderOpen).
+// Đã bấm nhận và xu đã bung ra thì không vẽ nữa
+function drawGiftReward(g, x, y) {
+  if (!(g.gold > 0)) return;
+  const size = 6.5 * layout.u;
+  const text = `+${formatAmount(g.gold)}`;
+  ctx.font = `900 ${size}px ${TEXT_FONT}`;
+  const tw = ctx.measureText(text).width;
+  const coin = size * 1.5;
+  const gap = size * 0.3;
+  const left = x - (coin + gap + tw) / 2;
+  rewardIconAt.gold = { x: left + coin / 2, y, size: coin }; // chỗ xu bay ra khi nhận quà
+  if (claimedAt !== null && !rewardWaiting("gold")) return;
+  ctx.save();
+  setShadow("rgba(0, 0, 0, 0.35)", 6, 0, 3);
+  drawImageContain(uiImg.goldCoin, left, y - coin / 2, coin, coin);
+  ctx.restore();
+  const tx = left + coin + gap;
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, x, y);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#5a3516";
+  ctx.lineWidth = size * 0.2;
+  ctx.strokeText(text, tx, y + size * 0.08);
+  ctx.strokeText(text, tx, y);
+  ctx.fillStyle = "#fde047";
+  ctx.fillText(text, tx, y);
 }
 
 // Thanh tiến trình nằm giữa màn hình theo chiều ngang, tâm ở độ cao y
@@ -844,17 +880,42 @@ function startRound() {
   crackStage = 0;
   wobble = 0;
   openT = 0;
+  claimedAt = null;
   gift = null;
   button = null;
   lastShakeAt = time;
   state = "shake";
 }
 
-// Nhận quà (bấm "Nhận" hoặc tự nhận): lưu vào "Quà của tôi" rồi sang quả trứng mới
+// Nhận quà (bấm "Nhận" hoặc tự nhận): lưu vào "Quà của tôi" rồi sang quả trứng mới.
+// Phần thưởng bay vào ô của nó: vật phẩm bay trước (vào ô vật phẩm), xu bay sau (vào ô vàng).
+// Ở lại màn quà cho bay xong hết mới sang trứng mới (xem update())
 function claimGift() {
+  if (claimedAt !== null) return; // đã nhận rồi, đang chờ phần thưởng bay
   giftCounts[gift.id] = (giftCounts[gift.id] || 0) + 1;
   saveJSON(STORAGE_GIFTS, giftCounts);
   updateGiftTotal();
+  let goldDelay = 0;
+  if (gift.item && gift.count > 0) {
+    // ô vật phẩm giữ số cũ, tới khi món quà bay tới mới tăng (gọi trước setPlayer)
+    if (itemShown[gift.item] === undefined) itemShown[gift.item] = player.items[gift.item];
+    spawnRewards("item", gift.item, gift.count, 1, 0); // chính ảnh món quà bay vào ô vật phẩm
+    // số vật phẩm thật được cộng + lưu ngay (vượt giới hạn vẫn cộng, phần vượt hiện ở nhãn cam)
+    setPlayer({ items: { [gift.item]: player.items[gift.item] + gift.count } });
+    // xu bung ra trong lúc món quà đang bay, món quà chạm ô thì xu đầu tiên bắt đầu bay
+    goldDelay = REWARD_FLY_TIME;
+  }
+  if (gift.gold > 0) {
+    // 100 vàng → 8 xu, 50.000 vàng → 13 xu
+    const n = clamp(Math.round(4 + Math.log10(gift.gold) * 2), 6, 14);
+    spawnRewards("gold", null, gift.gold, n, goldDelay); // gọi trước setGold: ô vàng tăng dần theo từng xu
+    setGold(gold + gift.gold); // số vàng thật được cộng + lưu ngay
+  }
+  if (flyingRewards.length > 0) {
+    claimedAt = openT;
+    button = null;
+    return;
+  }
   startRound();
 }
 
@@ -1128,21 +1189,23 @@ function renderOpen() {
   fillScreen();
   ctx.globalAlpha = 1;
 
-  // Món quà bật ra
+  // Món quà bật ra. Quà vật phẩm: khi nhận, chính món quà này bay vào ô vật phẩm (không vẽ ở đây nữa)
   const s = easeOutBack(appear);
-  if (s > 0) {
+  const giftSize = eggH * 0.6;
+  if (gift.item) rewardIconAt.item = { x: cx, y: gy, size: giftSize * s };
+  const flewAway = gift.item && claimedAt !== null && !rewardWaiting("item");
+  if (s > 0 && !flewAway) {
     ctx.save();
     ctx.translate(cx, gy);
     ctx.scale(s, s);
-    const size = eggH * 0.6;
-    drawImageContain(giftImg[gift.id], -size / 2, -size / 2, size, size);
+    drawImageContain(giftImg[gift.id], -giftSize / 2, -giftSize / 2, giftSize, giftSize);
     ctx.restore();
   }
 
   drawShellPieces(t);
   drawParticles(); // vẽ pháo giấy trước để không che chữ và nút
 
-  // Tên quà & độ hiếm
+  // Tên quà & phần thưởng
   const textAlpha = clamp((t - 0.5) / 0.3, 0, 1);
   if (textAlpha > 0) {
     ctx.globalAlpha = textAlpha;
@@ -1151,17 +1214,20 @@ function renderOpen() {
     drawText("Chúc mừng!", cx, titleY, 8 * u, "#ffffff", "800");
     const nameY = cy + eggH * 0.32;
     drawText(gift.name, cx, nameY, 7 * u, "#ffffff", "800");
-    drawPill(RARITY[gift.rarity].label, cx, nameY + 9 * u, color);
+    drawGiftReward(gift, cx, nameY + 10 * u); // không hiện chữ độ hiếm, độ hiếm chỉ thể hiện qua màu tia sáng
     ctx.globalAlpha = 1;
   }
 
   // Nút "Nhận": thanh đếm ngược ngắn dần, hết thanh thì tự nhận (xem update())
-  const btnAlpha = clamp((t - CLAIM_BUTTON_DELAY) / 0.3, 0, 1);
+  // Đã nhận (đang chờ xu bay): nút mờ dần đi và không bấm được nữa
+  const claimed = claimedAt !== null;
+  const btnAlpha = clamp((t - CLAIM_BUTTON_DELAY) / 0.3, 0, 1) * (claimed ? 1 - clamp((t - claimedAt) / 0.2, 0, 1) : 1);
   button = null;
   if (btnAlpha > 0) {
-    const timeLeft = 1 - clamp((t - CLAIM_BUTTON_DELAY) / AUTO_CLAIM_DELAY, 0, 1);
+    const timeLeft = claimed ? 0 : 1 - clamp((t - CLAIM_BUTTON_DELAY) / AUTO_CLAIM_DELAY, 0, 1);
     ctx.globalAlpha = btnAlpha;
-    button = drawButton("Nhận", cx, layout.bottomY, timeLeft);
+    const rect = drawButton("Nhận", cx, layout.bottomY, timeLeft);
+    if (!claimed) button = rect;
     ctx.globalAlpha = 1;
   }
 
@@ -1202,6 +1268,12 @@ const settings = { vibrate: true, ...loadJSON(STORAGE_SETTINGS, {}) };
 // Giao diện vẽ trong canvas: ô số vàng + nút menu + hàng ô vật phẩm (phía trên) và menu trượt bên phải (1 cấp)
 // ---------------------------------------------------------------------------
 const GOLD_FONT = `900 18px ${TEXT_FONT}`;
+const GOLD_PULSE_TIME = 0.45; // thời gian ô vàng / ô vật phẩm nảy lên khi được cộng (giây)
+// Phần thưởng bay khi nhận quà: bung ra từ ảnh phần thưởng → lơ lửng chờ lượt → bay vào ô vàng / ô vật phẩm
+const REWARD_BURST_TIME = 0.25; // thời gian bung ra (giây)
+const REWARD_STAGGER = 0.035;   // các đồng xu (vật phẩm) lần lượt bay đi, cách nhau (giây)
+const REWARD_FLY_TIME = 0.45;   // thời gian bay từ chỗ bung ra tới ô (giây)
+const REWARD_HIT_TIME = 0.18;   // mỗi lần chạm ô: ô giật nhẹ + loé sáng (giây)
 const ITEM_FONT_SIZE = 12; // cỡ chữ nhãn số lượng ô vật phẩm; chữ dài quá chỗ thì tự nhỏ lại (tối thiểu 8px)
 // Hai cột nút hai bên màn hình (danh sách nút: "sideButtons" trong config.json).
 // Mỗi cột nằm trong một hộp, hiện tối đa "sideButtons.visible" icon (mặc định 6); nhiều hơn thì có mũi tên
@@ -1295,6 +1367,14 @@ const player = {
 };
 let gold = 0;
 let goldText = "0";
+let goldPulse = 0;        // ô vàng nảy lên khi vừa được cộng vàng: 1 → 0 trong GOLD_PULSE_TIME giây
+let goldShown = 0;        // số vàng đang hiện ở ô vàng: chạy dần lên theo từng đồng xu bay tới
+let goldHit = 0;          // 1 → 0 mỗi khi một đồng xu chạm ô vàng (giật nhẹ + loé sáng)
+const flyingRewards = []; // vật phẩm / đồng xu đang bay từ phần thưởng trên màn quà lên ô của nó
+const rewardIconAt = {};  // vị trí ảnh phần thưởng trên màn mở quà (theo loại "item" / "gold") = chỗ bay ra
+const itemPulse = {};     // như goldPulse, cho từng ô vật phẩm (theo id vật phẩm)
+const itemShown = {};     // số vật phẩm đang hiện ở ô (chỉ có khi vật phẩm đang bay tới), tăng khi vật phẩm chạm ô
+const itemHit = {};       // như goldHit, cho từng ô vật phẩm
 let diamond = 0;
 let diamondText = "0";
 let giftTotal = 0;        // số quà đã nhận, hiện trên mục "Quà của tôi"
@@ -1316,8 +1396,13 @@ function setMenuOpen(open) {
 // Thử nhanh trên PC: gõ setGold(2257567700) trong Console.
 function setGold(amount) {
   gold = Math.max(0, Math.floor(Number(amount) || 0));
-  goldText = formatAmount(gold);
-  saveJSON(STORAGE_GOLD, gold);
+  saveJSON(STORAGE_GOLD, gold); // lưu số thật ngay, dù hiệu ứng xu bay chưa xong
+  if (!flyingRewards.some((r) => r.kind === "gold")) showGold(gold); // xu đang bay thì ô vàng chạy dần lên theo từng xu
+}
+
+function showGold(amount) {
+  goldShown = amount;
+  goldText = formatAmount(amount);
 }
 
 // Số kim cương: giống hệt số vàng, lấy từ "player.diamond" trong config.json; app/server gọi setDiamond(số).
@@ -1668,7 +1753,17 @@ function drawHud() {
   ctx.translate(ox, oy);
   ctx.scale(k, k);
   ctx.translate(-ox, -oy);
+  // Vừa được cộng vàng: ô vàng phóng to lên rồi về như cũ (quanh tâm đồng xu)
+  ctx.save();
+  if (goldPulse > 0 || goldHit > 0) {
+    const bump = 1 + 0.18 * Math.sin(Math.PI * (1 - goldPulse)) + 0.08 * goldHit;
+    const c = hud.gold.coin;
+    ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+    ctx.scale(bump, bump);
+    ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+  }
   drawCurrency(hud.gold, uiImg.goldFrame, goldFrameSlice, uiImg.goldCoin, goldText, uiImg.goldAdd, "gold-add");
+  ctx.restore();
   drawCurrency(hud.diamond, uiImg.diamondFrame, diamondFrameSlice, uiImg.diamondCoin, diamondText,
     uiImg.diamondAdd, "diamond-add");
   ctx.restore();
@@ -1868,6 +1963,14 @@ function drawItems() {
   for (const item of hud.items) {
     const c = item.circle;
     const icon = c.w - 4;
+    // Vừa được cộng (nhận quà vật phẩm): cả ô phóng to lên rồi về như cũ
+    ctx.save();
+    if (itemPulse[item.id] > 0 || itemHit[item.id] > 0) {
+      const bump = 1 + 0.25 * Math.sin(Math.PI * (1 - (itemPulse[item.id] || 0))) + 0.1 * (itemHit[item.id] || 0);
+      ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+      ctx.scale(bump, bump);
+      ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+    }
     ctx.save();
     setShadow("rgba(0, 0, 0, 0.3)", 5, 0, 3);
     drawImageContain(itemImg[item.id], c.x + (c.w - icon) / 2, c.y + (c.h - icon) / 2, icon, icon);
@@ -1875,7 +1978,7 @@ function drawItems() {
     // Số lượng "hiện có/giới hạn": nhãn bo tròn nền trắng, chữ tím đậm; mép phải nhãn trùng mép phải ô
     // Có nhiều hơn giới hạn: nhãn chính hiện đầy (giới hạn/giới hạn), phần vượt hiện ở nhãn cam bên dưới
     const limit = player.itemLimits[item.id];
-    const have = player.items[item.id];
+    const have = itemShown[item.id] ?? player.items[item.id]; // vật phẩm đang bay tới: số tăng khi chạm ô
     const text = limit === null ? formatAmount(have) : `${formatAmount(Math.min(have, limit))}/${formatAmount(limit)}`;
     let fontSize = ITEM_FONT_SIZE;
     ctx.font = `800 ${fontSize}px ${TEXT_FONT}`;
@@ -1924,6 +2027,7 @@ function drawItems() {
     }
 
     drawButtonImage(uiImg.itemAdd, item.add, isPressed(`item-add:${item.id}`), 0.88);
+    ctx.restore();
   }
 }
 
@@ -2161,8 +2265,152 @@ function drawMenu() {
   }
 }
 
+// ----- Phần thưởng bay từ màn quà lên ô vàng / ô vật phẩm -----
+// Chia đều số lượng cho n đồng xu (vật phẩm); mỗi cái chạm ô thì ô cộng thêm phần của nó → số chạy dần lên.
+// delay: chờ bao lâu mới bung ra (xu chờ vật phẩm bay trước)
+function spawnRewards(kind, id, amount, n, delay) {
+  const from = rewardIconAt[kind] || { x: width / 2, y: height * 0.6, size: 30 };
+  for (let i = 0; i < n; i++) {
+    let a, r;
+    if (kind === "item" && n === 1) {
+      a = -Math.PI / 2 + rand(-0.3, 0.3); // 1 vật phẩm (chính món quà): bật thẳng lên
+      r = rand(36, 46);
+    } else {
+      a = rand(0, Math.PI * 2);
+      r = rand(40, 95) * (kind === "item" ? 0.7 : 1);
+    }
+    flyingRewards.push({
+      kind,
+      key: kind === "gold" ? "gold" : id, // ô bay tới
+      id,
+      x0: from.x,
+      y0: from.y,
+      size0: from.size,
+      bx: from.x + Math.cos(a) * r,          // chỗ bung ra tới (hơi dẹt theo chiều dọc, lệch lên trên)
+      by: from.y + Math.sin(a) * r * 0.75 - 30,
+      pop: kind === "item" ? 1.08 : 1,       // món quà vật phẩm phóng to lên một chút khi bật lên
+      t: 0,
+      delay,
+      hold: i * REWARD_STAGGER,
+      fly: REWARD_FLY_TIME * (kind === "gold" ? rand(0.9, 1.12) : 1),
+      side: rand(-1, 1),                      // bay hơi cong sang trái / phải
+      spin: rand(0, Math.PI * 2),
+      value: Math.floor((amount * (i + 1)) / n) - Math.floor((amount * i) / n),
+    });
+  }
+}
+
+// Phần thưởng loại này (vật phẩm / vàng) còn đang chờ bung ra → vẫn vẽ ảnh phần thưởng trên màn quà
+function rewardWaiting(kind) {
+  return flyingRewards.some((r) => r.kind === kind && r.t < r.delay);
+}
+
+function updateFlyingRewards(dt) {
+  if (flyingRewards.length === 0) return;
+  const landed = new Set();
+  for (let i = flyingRewards.length - 1; i >= 0; i--) {
+    const r = flyingRewards[i];
+    r.t += dt;
+    if (r.t < r.delay + REWARD_BURST_TIME + r.hold + r.fly) continue;
+    flyingRewards.splice(i, 1);
+    if (r.kind === "gold") {
+      showGold(Math.min(gold, goldShown + r.value));
+      goldHit = 1;
+    } else {
+      itemShown[r.id] = Math.min(player.items[r.id], (itemShown[r.id] ?? 0) + r.value);
+      itemHit[r.id] = 1;
+    }
+    landed.add(r.key);
+  }
+  // cái cuối cùng của một ô vừa chạm: khớp đúng số thật + ô nảy lên một cái kết thúc
+  for (const key of landed) {
+    if (flyingRewards.some((r) => r.key === key)) continue;
+    if (key === "gold") {
+      showGold(gold);
+      goldPulse = 1;
+    } else {
+      delete itemShown[key];
+      itemPulse[key] = 1;
+    }
+  }
+}
+
+// Tâm + cỡ đồng xu của ô vàng trên màn hình (đã tính cả thu nhỏ cụm ô vàng/kim cương ở màn hẹp)
+function goldTarget() {
+  const c = hud.gold?.coin;
+  if (!c || !hud.currencyScale) return { x: 40, y: 37, size: 46 };
+  const { k, ox, oy } = hud.currencyScale;
+  return { x: ox + (c.x + c.w / 2 - ox) * k, y: oy + (c.y + c.h / 2 - oy) * k, size: c.w * k };
+}
+
+// Tâm + cỡ ảnh của ô vật phẩm
+function itemTarget(id) {
+  const c = (hud.items || []).find((item) => item.id === id)?.circle;
+  if (!c) return { x: width / 2, y: 90, size: 36 };
+  return { x: c.x + c.w / 2, y: c.y + c.h / 2, size: c.w - 4 };
+}
+
+// Loé sáng ở ô mỗi khi một đồng xu / vật phẩm chạm vào
+function drawHitGlow(to, hit) {
+  const r = to.size * 0.95;
+  const glow = ctx.createRadialGradient(to.x, to.y, 0, to.x, to.y, r);
+  glow.addColorStop(0, `rgba(255, 244, 170, ${0.6 * hit})`);
+  glow.addColorStop(1, "rgba(255, 244, 170, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(to.x - r, to.y - r, r * 2, r * 2);
+}
+
+function drawFlyingRewards() {
+  const hitItems = Object.keys(itemHit).filter((id) => itemHit[id] > 0);
+  if (flyingRewards.length === 0 && goldHit <= 0 && hitItems.length === 0) return;
+  ctx.save();
+  if (goldHit > 0) drawHitGlow(goldTarget(), goldHit);
+  for (const id of hitItems) drawHitGlow(itemTarget(id), itemHit[id]);
+  for (const r of flyingRewards) {
+    const t = r.t - r.delay;
+    if (t < 0) continue; // chưa tới lượt: ảnh phần thưởng vẫn nằm trên màn quà
+    const to = r.kind === "gold" ? goldTarget() : itemTarget(r.id);
+    let x, y, size;
+    let tilt = 0;
+    if (t < REWARD_BURST_TIME) {
+      // bung ra: nhanh rồi chậm dần
+      const q = 1 - Math.pow(1 - t / REWARD_BURST_TIME, 3);
+      x = r.x0 + (r.bx - r.x0) * q;
+      y = r.y0 + (r.by - r.y0) * q;
+      size = r.size0 * (1 + (r.pop - 1) * q);
+    } else if (t < REWARD_BURST_TIME + r.hold) {
+      // chờ lượt: lơ lửng nhẹ tại chỗ
+      x = r.bx;
+      y = r.by + Math.sin((t - REWARD_BURST_TIME) * 14) * 1.5;
+      size = r.size0 * r.pop;
+    } else {
+      // bay vào ô: chậm rồi nhanh dần, cong nhẹ sang một bên, nhỏ dần về cỡ ảnh trong ô
+      const q = Math.min(1, (t - REWARD_BURST_TIME - r.hold) / r.fly);
+      const e = q * q;
+      x = r.bx + (to.x - r.bx) * e + Math.sin(Math.PI * q) * r.side * 36;
+      y = r.by + (to.y - r.by) * e;
+      const end = to.size * (r.kind === "gold" ? 0.7 : 0.9);
+      size = r.size0 * r.pop + (end - r.size0 * r.pop) * q;
+      tilt = Math.sin(Math.PI * q) * r.side * 0.35;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    if (r.kind === "gold") {
+      // xoay như đồng xu thật: bề ngang co giãn theo thời gian
+      ctx.scale(0.35 + 0.65 * Math.abs(Math.cos(r.spin + r.t * 10)), 1);
+    } else {
+      ctx.rotate(tilt); // vật phẩm nghiêng nhẹ theo đường bay
+    }
+    setShadow("rgba(0, 0, 0, 0.35)", 6, 0, 3);
+    drawImageContain(r.kind === "gold" ? uiImg.goldCoin : itemImg[r.id], -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawUI() {
   drawHud();
+  drawFlyingRewards(); // trên ô vàng / ô vật phẩm, dưới menu
   drawMenu();
 }
 
@@ -2173,6 +2421,11 @@ function updateUI(dt) {
   menuPos += (target - menuPos) * (1 - Math.exp(-14 * dt)); // trượt nhanh rồi chậm dần, êm vào chỗ
   if (Math.abs(target - menuPos) < 0.001) menuPos = target;
   vibrateKnob += ((settings.vibrate ? 1 : 0) - vibrateKnob) * (1 - Math.exp(-20 * dt));
+  goldPulse = Math.max(0, goldPulse - dt / GOLD_PULSE_TIME);
+  for (const id in itemPulse) itemPulse[id] = Math.max(0, itemPulse[id] - dt / GOLD_PULSE_TIME);
+  goldHit = Math.max(0, goldHit - dt / REWARD_HIT_TIME);
+  for (const id in itemHit) itemHit[id] = Math.max(0, itemHit[id] - dt / REWARD_HIT_TIME);
+  updateFlyingRewards(dt);
   // Hộp nút hai bên: thả tay / bấm mũi tên thì trượt êm tới vị trí đích
   for (const sc of Object.values(sideScroll)) {
     if (sc.drag) continue;
@@ -2358,7 +2611,11 @@ function update(dt) {
   if (state === "open") {
     openT += dt;
     // Không bấm "Nhận" thì tự nhận quà và sang quả trứng mới
-    if (openT >= CLAIM_BUTTON_DELAY + AUTO_CLAIM_DELAY) claimGift();
+    if (claimedAt === null) {
+      if (openT >= CLAIM_BUTTON_DELAY + AUTO_CLAIM_DELAY) claimGift();
+    } else if (flyingRewards.length === 0 || openT - claimedAt > 4) {
+      startRound(); // phần thưởng đã bay hết vào ô (hoặc quá 4 giây) → quả trứng mới
+    }
   }
 
   // Không lắc quá IDLE_HINT_DELAY giây thì hiện dần gợi ý; lắc lại thì gợi ý mờ dần
