@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <!-- Khung popup mặc định: nền trong suốt, khung thiết kế 1080×1920 (9:16). Tự vẽ cho game này.
+       Vị trí tiêu đề, nút đóng, vùng nội dung khai báo trong config.json, mục "popupStyles.default". -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="0.55" stop-color="#5b21b6"/>
+      <stop offset="1" stop-color="#3b0764"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdba74"/>
+      <stop offset="0.45" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ea580c"/>
+      <stop offset="1" stop-color="#9a3412"/>
+    </linearGradient>
+    <filter id="blur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  </defs>
+
+  <!-- bóng đổ của thẻ -->
+  <rect x="110" y="590" width="860" height="870" rx="72" fill="#000000" opacity="0.5" filter="url(#blur)"/>
+
+  <!-- thân thẻ -->
+  <rect x="100" y="560" width="880" height="880" rx="72" fill="url(#body)"/>
+  <rect x="104" y="564" width="872" height="872" rx="68" fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="7"/>
+  <rect x="128" y="588" width="824" height="130" rx="52" fill="#ffffff" opacity="0.07"/>
+
+  <!-- vùng nội dung -->
+  <rect x="150" y="690" width="780" height="690" rx="48" fill="#1e1b4b" opacity="0.55"/>
+  <rect x="152" y="692" width="776" height="686" rx="46" fill="none" stroke="#c4b5fd" stroke-opacity="0.25" stroke-width="4"/>
+
+  <!-- ruy băng tiêu đề: 2 đuôi phía sau -->
+  <path d="M300 525 H170 L212 590 L170 655 H300 Z" fill="url(#tail)"/>
+  <path d="M780 525 H910 L868 590 L910 655 H780 Z" fill="url(#tail)"/>
+  <path d="M250 628 L300 655 V628 Z" fill="#7c2d12"/>
+  <path d="M830 628 L780 655 V628 Z" fill="#7c2d12"/>
+  <!-- ruy băng tiêu đề: dải chính -->
+  <rect x="250" y="488" width="580" height="142" rx="26" fill="url(#ribbon)"/>
+  <rect x="252" y="490" width="576" height="138" rx="24" fill="none" stroke="#7c2d12" stroke-opacity="0.45" stroke-width="5"/>
+  <rect x="274" y="500" width="532" height="30" rx="15" fill="#ffffff" opacity="0.32"/>
+
+  <!-- lấp lánh -->
+  <path d="M222 440 Q227 463 250 468 Q227 473 222 496 Q217 473 194 468 Q217 463 222 440 Z" fill="#fde68a"/>
+  <path d="M862 448 Q866 466 884 470 Q866 474 862 492 Q858 474 840 470 Q858 466 862 448 Z" fill="#fde68a"/>
+  <path d="M906 420 Q908 429 917 431 Q908 433 906 442 Q904 433 895 431 Q904 429 906 420 Z" fill="#fef3c7"/>
+</svg>

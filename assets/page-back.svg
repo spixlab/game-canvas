@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Nút quay lại của trang (tự vẽ cho game này, cùng kiểu nút menu): ô vuông bo góc màu cam, viền nâu,
+       mũi tên quay lại màu kem -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cc5f34" />
+      <stop offset="0.25" stop-color="#d95c2a" />
+      <stop offset="1" stop-color="#d0531f" />
+    </linearGradient>
+    <clipPath id="faceClip">
+      <rect x="3" y="3" width="58" height="55" rx="10" />
+    </clipPath>
+  </defs>
+  <!-- Viền nâu đậm, dày hơn ở mép dưới để nút trông nổi lên -->
+  <rect x="1" y="1" width="62" height="62" rx="12.5" fill="#7a2a10" />
+  <rect x="3" y="3" width="58" height="55" rx="10" fill="url(#face)" />
+  <!-- Dải sáng ở mép dưới -->
+  <g clip-path="url(#faceClip)">
+    <rect x="0" y="52.5" width="64" height="6" fill="#f07742" />
+  </g>
+  <!-- Mũi tên quay lại: bóng đậm phía dưới + mũi tên màu kem -->
+  <g transform="translate(0 1.5)" opacity="0.55">
+    <path d="M26 23 H36 A10 10 0 0 1 36 43 H24" fill="none" stroke="#a8401a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M14 23 L27 13 V33 Z" fill="#a8401a" stroke="#a8401a" stroke-width="3" stroke-linejoin="round" />
+  </g>
+  <path d="M26 23 H36 A10 10 0 0 1 36 43 H24" fill="none" stroke="#fbe0cf" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M14 23 L27 13 V33 Z" fill="#fbe0cf" stroke="#fbe0cf" stroke-width="3" stroke-linejoin="round" />
+</svg>

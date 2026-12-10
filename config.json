@@ -30,7 +30,8 @@
       "diamondFrame": "assets/gold-frame.svg",
       "diamondAdd": "assets/gold-add.svg",
       "shakeHint": "assets/hand-phone.svg",
-      "itemAdd": "assets/gold-add.svg"
+      "itemAdd": "assets/gold-add.svg",
+      "pageBack": "assets/page-back.svg"
     },
     "items": {
       "shield": "assets/item-shield.svg",
@@ -39,57 +40,544 @@
       "steal": "assets/item-steal.svg"
     },
     "menuIcons": {
-      "gifts": "assets/menu-gifts.svg",
-      "rules": "assets/menu-rules.svg",
-      "vibrate": "assets/menu-vibrate.svg"
-    },
-    "gifts": {
-      "candy": "assets/gift-candy.svg",
-      "balloon": "assets/gift-balloon.svg",
-      "cookie": "assets/gift-cookie.svg",
-      "lollipop": "assets/gift-lollipop.svg",
-      "donut": "assets/gift-donut.svg",
-      "teddy": "assets/gift-teddy.svg",
-      "shield": "assets/item-shield.svg",
-      "antiTheft": "assets/item-anti-theft.svg",
-      "raid": "assets/item-raid.svg",
-      "steal": "assets/item-steal.svg",
-      "mystery": "assets/gift-mystery.svg",
-      "clover": "assets/gift-clover.svg",
-      "star": "assets/gift-star.svg",
-      "rainbow": "assets/gift-rainbow.svg",
-      "diamond": "assets/gift-diamond.svg",
-      "crystal": "assets/gift-crystal-ball.svg",
-      "unicorn": "assets/gift-unicorn.svg",
-      "crown": "assets/gift-crown.svg",
-      "moneybag": "assets/gift-money-bag.svg"
+      "btn_menu_gifts": "assets/menu-gifts.svg",
+      "btn_menu_rules": "assets/menu-rules.svg",
+      "btn_menu_vibrate": "assets/menu-vibrate.svg"
     }
   },
+  "gifts": [
+    {
+      "id": "candy",
+      "name": "Kẹo ngọt",
+      "rarity": "common",
+      "weight": 11,
+      "gold": 100,
+      "image": "assets/gift-candy.svg"
+    },
+    {
+      "id": "balloon",
+      "name": "Bóng bay",
+      "rarity": "common",
+      "weight": 10,
+      "gold": 150,
+      "image": "assets/gift-balloon.svg"
+    },
+    {
+      "id": "cookie",
+      "name": "Bánh quy",
+      "rarity": "common",
+      "weight": 9,
+      "gold": 200,
+      "image": "assets/gift-cookie.svg"
+    },
+    {
+      "id": "lollipop",
+      "name": "Kẹo mút",
+      "rarity": "common",
+      "weight": 8,
+      "gold": 250,
+      "image": "assets/gift-lollipop.svg"
+    },
+    {
+      "id": "donut",
+      "name": "Bánh donut",
+      "rarity": "common",
+      "weight": 7,
+      "gold": 300,
+      "image": "assets/gift-donut.svg"
+    },
+    {
+      "id": "teddy",
+      "name": "Gấu bông",
+      "rarity": "common",
+      "weight": 5,
+      "gold": 500,
+      "image": "assets/gift-teddy.svg"
+    },
+    {
+      "id": "shield",
+      "name": "Khiên bảo vệ",
+      "rarity": "rare",
+      "weight": 6,
+      "gold": 400,
+      "item": "shield",
+      "count": 1,
+      "image": "assets/item-shield.svg"
+    },
+    {
+      "id": "antiTheft",
+      "name": "Khoá chống trộm",
+      "rarity": "rare",
+      "weight": 5,
+      "gold": 600,
+      "item": "antiTheft",
+      "count": 1,
+      "image": "assets/item-anti-theft.svg"
+    },
+    {
+      "id": "raid",
+      "name": "Lượt đột kích",
+      "rarity": "rare",
+      "weight": 5,
+      "gold": 700,
+      "item": "raid",
+      "count": 1,
+      "image": "assets/item-raid.svg"
+    },
+    {
+      "id": "steal",
+      "name": "Lượt trộm",
+      "rarity": "rare",
+      "weight": 4,
+      "gold": 800,
+      "item": "steal",
+      "count": 1,
+      "image": "assets/item-steal.svg"
+    },
+    {
+      "id": "mystery",
+      "name": "Hộp quà bí ẩn",
+      "rarity": "rare",
+      "weight": 6,
+      "gold": 1000,
+      "image": "assets/gift-mystery.svg"
+    },
+    {
+      "id": "clover",
+      "name": "Cỏ bốn lá",
+      "rarity": "rare",
+      "weight": 5,
+      "gold": 1500,
+      "image": "assets/gift-clover.svg"
+    },
+    {
+      "id": "star",
+      "name": "Ngôi sao may mắn",
+      "rarity": "rare",
+      "weight": 4,
+      "gold": 2000,
+      "image": "assets/gift-star.svg"
+    },
+    {
+      "id": "rainbow",
+      "name": "Cầu vồng",
+      "rarity": "rare",
+      "weight": 3,
+      "gold": 3000,
+      "image": "assets/gift-rainbow.svg"
+    },
+    {
+      "id": "diamond",
+      "name": "Viên kim cương",
+      "rarity": "epic",
+      "weight": 4,
+      "gold": 5000,
+      "image": "assets/gift-diamond.svg"
+    },
+    {
+      "id": "crystal",
+      "name": "Quả cầu pha lê",
+      "rarity": "epic",
+      "weight": 3,
+      "gold": 8000,
+      "image": "assets/gift-crystal-ball.svg"
+    },
+    {
+      "id": "unicorn",
+      "name": "Kỳ lân",
+      "rarity": "epic",
+      "weight": 2,
+      "gold": 12000,
+      "image": "assets/gift-unicorn.svg"
+    },
+    {
+      "id": "crown",
+      "name": "Vương miện vàng",
+      "rarity": "legendary",
+      "weight": 2,
+      "gold": 25000,
+      "image": "assets/gift-crown.svg"
+    },
+    {
+      "id": "moneybag",
+      "name": "Túi vàng",
+      "rarity": "legendary",
+      "weight": 1,
+      "gold": 50000,
+      "image": "assets/gift-money-bag.svg"
+    }
+  ],
+  "pages": [
+    {
+      "id": "page_home",
+      "title": "Trang chủ"
+    },
+    {
+      "id": "page_egg",
+      "title": "Lắc trứng"
+    },
+    {
+      "id": "page_spin",
+      "title": "Vòng quay"
+    },
+    {
+      "id": "page_scratch",
+      "title": "Cào thẻ"
+    },
+    {
+      "id": "page_dice",
+      "title": "Xúc xắc"
+    },
+    {
+      "id": "page_cards",
+      "title": "Lật thẻ"
+    },
+    {
+      "id": "page_darts",
+      "title": "Phi tiêu"
+    },
+    {
+      "id": "page_puzzle",
+      "title": "Ghép hình"
+    },
+    {
+      "id": "page_fishing",
+      "title": "Câu cá"
+    },
+    {
+      "id": "page_deals",
+      "title": "Ưu đãi"
+    },
+    {
+      "id": "page_quests",
+      "title": "Nhiệm vụ"
+    }
+  ],
+  "popups": [
+    {
+      "id": "popup_menu",
+      "title": "Menu"
+    },
+    {
+      "id": "popup_event",
+      "title": "Sự kiện",
+      "style": "default"
+    },
+    {
+      "id": "popup_checkin",
+      "title": "Điểm danh",
+      "style": "default"
+    },
+    {
+      "id": "popup_vip",
+      "title": "VIP",
+      "style": "default"
+    },
+    {
+      "id": "popup_invite",
+      "title": "Mời bạn",
+      "style": "default"
+    },
+    {
+      "id": "popup_news",
+      "title": "Thông báo",
+      "style": "default"
+    }
+  ],
+  "popupStyles": {
+    "default": {
+      "image": "assets/popup-default.svg",
+      "dim": 0.6,
+      "title": {
+        "x": 540,
+        "y": 560,
+        "size": 64,
+        "w": 500,
+        "color": "#ffffff"
+      },
+      "close": {
+        "image": "assets/popup-close.svg",
+        "x": 975,
+        "y": 565,
+        "size": 120
+      },
+      "content": {
+        "x": 150,
+        "y": 690,
+        "w": 780,
+        "h": 690
+      }
+    }
+  },
+  "buttons": [
+    {
+      "id": "btn_menu",
+      "action": {
+        "type": "popup",
+        "id": "popup_menu"
+      }
+    },
+    {
+      "id": "btn_gold_add",
+      "action": null
+    },
+    {
+      "id": "btn_diamond_add",
+      "action": null
+    },
+    {
+      "id": "btn_shield_add",
+      "action": null
+    },
+    {
+      "id": "btn_antiTheft_add",
+      "action": null
+    },
+    {
+      "id": "btn_raid_add",
+      "action": null
+    },
+    {
+      "id": "btn_steal_add",
+      "action": null
+    },
+    {
+      "id": "btn_menu_gifts",
+      "action": null
+    },
+    {
+      "id": "btn_menu_rules",
+      "action": null
+    }
+  ],
   "sideButtons": {
     "visible": 6,
-    "left": [
-      { "id": "event", "label": "Sự kiện", "icon": "assets/side-event.svg", "countdown": 190800 },
-      { "id": "quests", "label": "Nhiệm vụ", "icon": "assets/side-quests.svg",
-        "progress": { "value": 3, "max": 5, "reward": "assets/gift-mystery.svg" } },
-      { "id": "checkin", "label": "Điểm danh", "icon": "assets/side-checkin.svg",
-        "progress": { "value": 7, "max": 7, "reward": "assets/diamond-coin.svg" } },
-      { "id": "spin", "label": "Vòng quay", "icon": "assets/side-spin.svg", "countdown": 3725 },
-      { "id": "ranking", "label": "Xếp hạng", "icon": "assets/side-ranking.svg" },
-      { "id": "achievements", "label": "Thành tựu", "icon": "assets/side-achievements.svg" },
-      { "id": "mail", "label": "Hộp thư", "icon": "assets/side-mail.svg" },
-      { "id": "news", "label": "Thông báo", "icon": "assets/side-news.svg" }
-    ],
-    "right": [
-      { "id": "shop", "label": "Cửa hàng", "icon": "assets/side-shop.svg" },
-      { "id": "deals", "label": "Ưu đãi", "icon": "assets/side-deals.svg", "countdown": "2026-12-31T23:59:59+07:00" },
-      { "id": "vip", "label": "VIP", "icon": "assets/side-vip.svg",
-        "progress": { "value": 650, "max": 1000, "reward": "assets/gift-crown.svg" } },
-      { "id": "bag", "label": "Túi đồ", "icon": "assets/side-bag.svg" },
-      { "id": "friends", "label": "Bạn bè", "icon": "assets/side-friends.svg" },
-      { "id": "invite", "label": "Mời bạn", "icon": "assets/side-invite.svg" },
-      { "id": "chat", "label": "Trò chuyện", "icon": "assets/side-chat.svg" },
-      { "id": "clan", "label": "Bang hội", "icon": "assets/side-clan.svg" }
-    ]
+    "marketing": {
+      "side": "left",
+      "types": [
+        "countdown",
+        "icon"
+      ],
+      "buttons": [
+        {
+          "id": "btn_event",
+          "label": "Sự kiện",
+          "type": "countdown",
+          "endDate": "2027-01-15T23:59:59+07:00",
+          "icon": "assets/side-event.svg",
+          "action": {
+            "type": "popup",
+            "id": "popup_event"
+          }
+        },
+        {
+          "id": "btn_deals",
+          "label": "Ưu đãi",
+          "type": "countdown",
+          "endDate": "2026-12-31T23:59:59+07:00",
+          "icon": "assets/side-deals.svg",
+          "action": {
+            "type": "page",
+            "id": "page_deals"
+          }
+        },
+        {
+          "id": "btn_checkin",
+          "label": "Điểm danh",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-checkin.svg",
+          "action": {
+            "type": "popup",
+            "id": "popup_checkin"
+          }
+        },
+        {
+          "id": "btn_quests",
+          "label": "Nhiệm vụ",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-quests.svg",
+          "action": {
+            "type": "page",
+            "id": "page_quests"
+          }
+        },
+        {
+          "id": "btn_vip",
+          "label": "VIP",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-vip.svg",
+          "action": {
+            "type": "popup",
+            "id": "popup_vip"
+          }
+        },
+        {
+          "id": "btn_invite",
+          "label": "Mời bạn",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-invite.svg",
+          "action": {
+            "type": "popup",
+            "id": "popup_invite"
+          }
+        },
+        {
+          "id": "btn_news",
+          "label": "Thông báo",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-news.svg",
+          "action": {
+            "type": "popup",
+            "id": "popup_news"
+          }
+        }
+      ]
+    },
+    "miniGames": {
+      "side": "right",
+      "buttons": [
+        {
+          "id": "btn_spin",
+          "label": "Vòng quay",
+          "type": "countdown",
+          "endDate": "2026-12-20T23:59:59+07:00",
+          "icon": "assets/side-spin.svg",
+          "gift": "lollipop",
+          "action": {
+            "type": "page",
+            "id": "page_spin"
+          }
+        },
+        {
+          "id": "btn_scratch",
+          "label": "Cào thẻ",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-scratch.svg",
+          "gift": "mystery",
+          "action": {
+            "type": "page",
+            "id": "page_scratch"
+          }
+        },
+        {
+          "id": "btn_dice",
+          "label": "Xúc xắc",
+          "type": "progress",
+          "endDate": null,
+          "progress": {
+            "value": 0,
+            "milestones": [
+              {
+                "target": 2,
+                "gift": "candy"
+              },
+              {
+                "target": 5,
+                "gift": "star"
+              },
+              {
+                "target": 10,
+                "gift": "diamond"
+              }
+            ]
+          },
+          "icon": "assets/side-dice.svg",
+          "gift": "candy",
+          "action": {
+            "type": "page",
+            "id": "page_dice"
+          }
+        },
+        {
+          "id": "btn_cards",
+          "label": "Lật thẻ",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-cards.svg",
+          "gift": "clover",
+          "action": {
+            "type": "page",
+            "id": "page_cards"
+          }
+        },
+        {
+          "id": "btn_darts",
+          "label": "Phi tiêu",
+          "type": "icon",
+          "endDate": null,
+          "icon": "assets/side-darts.svg",
+          "gift": "balloon",
+          "action": {
+            "type": "page",
+            "id": "page_darts"
+          }
+        },
+        {
+          "id": "btn_puzzle",
+          "label": "Ghép hình",
+          "type": "progress",
+          "endDate": null,
+          "progress": {
+            "value": 0,
+            "milestones": [
+              {
+                "target": 3,
+                "gift": "cookie"
+              },
+              {
+                "target": 6,
+                "gift": "clover"
+              },
+              {
+                "target": 9,
+                "gift": "crown"
+              }
+            ]
+          },
+          "icon": "assets/side-puzzle.svg",
+          "gift": "cookie",
+          "action": {
+            "type": "page",
+            "id": "page_puzzle"
+          }
+        },
+        {
+          "id": "btn_fishing",
+          "label": "Câu cá",
+          "type": "progress",
+          "endDate": null,
+          "progress": {
+            "value": 0,
+            "milestones": [
+              {
+                "target": 5,
+                "gift": "donut"
+              },
+              {
+                "target": 10,
+                "gift": "rainbow"
+              },
+              {
+                "target": 20,
+                "gift": "moneybag"
+              }
+            ]
+          },
+          "icon": "assets/side-fishing.svg",
+          "gift": "donut",
+          "action": {
+            "type": "page",
+            "id": "page_fishing"
+          }
+        }
+      ]
+    }
   },
   "goldFrameSlice": 17,
   "diamondFrameSlice": 17
